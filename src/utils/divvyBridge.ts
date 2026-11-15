@@ -4,6 +4,10 @@ import {
   DEFAULT_EXCHANGE_RATES,
   type ExchangeRates,
   type ExpenseRecord,
+  FOOD_TYPES,
+  type FoodType,
+  VENDORS,
+  type VendorType,
 } from '../types';
 import { normalizeCategory } from './categoryConfig';
 
@@ -19,6 +23,9 @@ export interface BridgeGroupExpense {
   groupName: string;
   title: string;
   category?: string;
+  vendorType?: string;
+  foodType?: string;
+  estimatedMeals?: number;
   currency: string;
   amount: number;
   amountInALL: number;
@@ -115,6 +122,16 @@ export interface BridgeCycleRollup {
   virtualExpenses: ExpenseRecord[];
 }
 
+function normalizeVendorType(raw?: string): VendorType | undefined {
+  if (!raw) return undefined;
+  return VENDORS.find((v) => v.toLowerCase() === raw.trim().toLowerCase());
+}
+
+function normalizeFoodType(raw?: string): FoodType | undefined {
+  if (!raw) return undefined;
+  return FOOD_TYPES.find((f) => f.toLowerCase() === raw.trim().toLowerCase());
+}
+
 function normalizeExpenseAmounts(
   exp: Omit<BridgeGroupExpense, 'groupId' | 'groupName'>,
   rates: ExchangeRates
@@ -153,8 +170,11 @@ function normalizeSettlementAmountALL(
   return set.amountALL;
 }
 
-export function mapDivvyCategory(raw?: string): Category {
-  return normalizeCategory(raw);
+export function mapDivvyCategory(
+  raw?: string,
+  hints?: { vendorType?: VendorType; foodType?: FoodType }
+): Category {
+  return normalizeCategory(raw, hints);
 }
 
 function normalizeName(name: string): string {
@@ -253,8 +273,14 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
       const normalized = normalizeExpenseAmounts(exp, rates);
       const youPaid = exp.paidByMemberId === self._id;
       const source: 'Cash' | 'Card' = exp.paidWith === 'Cash' ? 'Cash' : 'Card';
-      const category = mapDivvyCategory(exp.category);
+      const vendorType = normalizeVendorType(exp.vendorType);
+      const foodType = normalizeFoodType(exp.foodType);
+      const category = mapDivvyCategory(exp.category, { vendorType, foodType });
       const isBig = Boolean(exp.isBigExpense);
+      const estimatedMeals =
+        typeof exp.estimatedMeals === 'number' && exp.estimatedMeals > 0
+          ? exp.estimatedMeals
+          : undefined;
 
       // 1. Physical wallet outflow if YOU paid the bill
       if (youPaid) {
@@ -322,6 +348,9 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
           amountInALL: myShareALL,
           budgetAmountALL: myShareALL,
           category,
+          vendorType,
+          foodType,
+          estimatedMeals,
           itemName: `${exp.title} (${details.group.name})`,
           paidWith: source,
           walletNeutral: true, // Wallet delta is already applied via walletCardDeltaALL / walletCashDeltaALL
