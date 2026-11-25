@@ -668,9 +668,20 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
 
   const groups = useMemo<CounterpartyGroup[]>(() => {
     const map = new Map<string, CounterpartyGroup>();
+    const seenDebtKeys = new Set<string>();
     const q = searchQuery.trim().toLowerCase();
 
     for (const d of debts) {
+      const rec = d as DebtRecord & { divvyExpenseId?: string; divvyGroupId?: string };
+      const dedupeKey = rec.divvyExpenseId
+        ? `divvy:${rec.divvyExpenseId}`
+        : d.sourceExpenseId
+          ? `src:${d.sourceExpenseId}`
+          : `id:${d.id}`;
+
+      if (seenDebtKeys.has(dedupeKey)) continue;
+      seenDebtKeys.add(dedupeKey);
+
       if (q) {
         const matchesName = d.counterparty.toLowerCase().includes(q);
         const matchesNote = (d.note || '').toLowerCase().includes(q);
@@ -689,10 +700,15 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
         };
         map.set(d.counterpartyKey, g);
       }
+
+      const isFromDivvyGroup = Boolean(rec.divvyExpenseId || rec.divvyGroupId);
+
       if (d.status === 'open') {
         g.openDebts.push(d);
-        if (d.direction === 'OwedToMe') g.receivables += d.remainingALL;
-        else g.payables += d.remainingALL;
+        if (!isFromDivvyGroup) {
+          if (d.direction === 'OwedToMe') g.receivables += d.remainingALL;
+          else g.payables += d.remainingALL;
+        }
       } else {
         g.resolvedDebts.push(d);
       }
