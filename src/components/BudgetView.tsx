@@ -1,5 +1,5 @@
 // src/components/BudgetView.tsx
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import {
   CalendarDays,
   Landmark,
@@ -16,9 +16,10 @@ import {
   Search,
   Plus,
   Trash2,
+  TrendingUp,
+  Users,
 } from 'lucide-react';
 import type { BudgetCycle, CustomAccount, PaymentSource } from '../types';
-import type { BudgetStats } from '../utils/budget';
 import { addExpense, saveBudgetCycle } from '../db';
 import { useBudgetCycle } from '../hooks/useBudgetCycle';
 import { useDebts } from '../hooks/useDebts';
@@ -33,6 +34,7 @@ import { AuditPanel } from './AuditPanel';
 import { DebtsAndSharedCard } from './DivvyNetBalancesCard';
 
 type FormMode = 'first' | 'next' | 'edit';
+type BucketKey = 'travel' | 'savings' | 'investments' | 'sharing';
 
 interface FormValues {
   stipend: string;
@@ -42,6 +44,9 @@ interface FormValues {
   startingCash: string;
   extraCash: string;
   travelStash: string;
+  savings: string;
+  investments: string;
+  sharing: string;
   plannedBig: string;
 }
 
@@ -65,27 +70,86 @@ const Field: React.FC<{
   </label>
 );
 
-const TravelStashModal: React.FC<{
+const BUCKET_META: Array<{
+  key: BucketKey;
+  label: string;
+  cycleField: 'travelStashALL' | 'savingsALL' | 'investmentsALL' | 'sharingALL';
+  icon: React.ReactNode;
+}> = [
+  {
+    key: 'travel',
+    label: 'Travel / Dream',
+    cycleField: 'travelStashALL',
+    icon: <PiggyBank className="w-4 h-4 text-rose-600" />,
+  },
+  {
+    key: 'savings',
+    label: 'Savings',
+    cycleField: 'savingsALL',
+    icon: <Landmark className="w-4 h-4 text-emerald-600" />,
+  },
+  {
+    key: 'investments',
+    label: 'Investments',
+    cycleField: 'investmentsALL',
+    icon: <TrendingUp className="w-4 h-4 text-indigo-600" />,
+  },
+  {
+    key: 'sharing',
+    label: 'Sharing',
+    cycleField: 'sharingALL',
+    icon: <Users className="w-4 h-4 text-amber-600" />,
+  },
+];
+
+const MoneyBucketsModal: React.FC<{
   isOpen: boolean;
+  initialBucket: BucketKey;
   onClose: () => void;
   cycle: BudgetCycle;
-  stats: BudgetStats;
-}> = ({ isOpen, onClose, cycle, stats }) => {
+  bucketBalances: Record<BucketKey, number>;
+}> = ({ isOpen, initialBucket, onClose, cycle, bucketBalances }) => {
+  const [selectedBucket, setSelectedBucket] = useState<BucketKey>(initialBucket);
   const [amountStr, setAmountStr] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const { format } = useCurrency();
 
+  React.useEffect(() => {
+    if (isOpen) {
+      setSelectedBucket(initialBucket);
+      setAmountStr('');
+    }
+  }, [isOpen, initialBucket]);
+
   if (!isOpen) return null;
 
+  const meta = BUCKET_META.find((b) => b.key === selectedBucket) ?? BUCKET_META[0];
+  const currentBalance = bucketBalances[selectedBucket] ?? 0;
   const amount = parseFloat(amountStr);
   const hasAmount = !Number.isNaN(amount) && amount > 0;
+
+  const getCycleBucketValue = (key: BucketKey): number => {
+    if (key === 'travel') return cycle.travelStashALL ?? 0;
+    if (key === 'savings') return cycle.savingsALL ?? 0;
+    if (key === 'investments') return cycle.investmentsALL ?? 0;
+    return cycle.sharingALL ?? 0;
+  };
 
   const handleAdd = async () => {
     if (!hasAmount) return;
     setIsSaving(true);
     await saveBudgetCycle({
       ...cycle,
-      travelStashALL: cycle.travelStashALL + amount,
+      travelStashALL:
+        selectedBucket === 'travel' ? getCycleBucketValue('travel') + amount : getCycleBucketValue('travel'),
+      savingsALL:
+        selectedBucket === 'savings' ? getCycleBucketValue('savings') + amount : getCycleBucketValue('savings'),
+      investmentsALL:
+        selectedBucket === 'investments'
+          ? getCycleBucketValue('investments') + amount
+          : getCycleBucketValue('investments'),
+      sharingALL:
+        selectedBucket === 'sharing' ? getCycleBucketValue('sharing') + amount : getCycleBucketValue('sharing'),
       bufferPoolALL: cycle.bufferPoolALL - amount,
     });
     setAmountStr('');
@@ -98,7 +162,22 @@ const TravelStashModal: React.FC<{
     setIsSaving(true);
     await saveBudgetCycle({
       ...cycle,
-      travelStashALL: Math.max(0, cycle.travelStashALL - amount),
+      travelStashALL:
+        selectedBucket === 'travel'
+          ? Math.max(0, getCycleBucketValue('travel') - amount)
+          : getCycleBucketValue('travel'),
+      savingsALL:
+        selectedBucket === 'savings'
+          ? Math.max(0, getCycleBucketValue('savings') - amount)
+          : getCycleBucketValue('savings'),
+      investmentsALL:
+        selectedBucket === 'investments'
+          ? Math.max(0, getCycleBucketValue('investments') - amount)
+          : getCycleBucketValue('investments'),
+      sharingALL:
+        selectedBucket === 'sharing'
+          ? Math.max(0, getCycleBucketValue('sharing') - amount)
+          : getCycleBucketValue('sharing'),
       bufferPoolALL: cycle.bufferPoolALL + amount,
     });
     setAmountStr('');
@@ -117,12 +196,12 @@ const TravelStashModal: React.FC<{
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center">
-              <PiggyBank className="w-4 h-4 text-rose-600" />
+            <div className="w-8 h-8 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center">
+              {meta.icon}
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">Manage Travel Stash</h3>
-              <p className="text-[10px] text-slate-500">Current: {format(stats.travelStashBalance)}</p>
+              <h3 className="text-base font-bold text-slate-900">{meta.label}</h3>
+              <p className="text-[10px] text-slate-500">Current: {format(currentBalance)}</p>
             </div>
           </div>
           <button
@@ -131,6 +210,24 @@ const TravelStashModal: React.FC<{
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          {BUCKET_META.map((b) => (
+            <button
+              key={b.key}
+              type="button"
+              onClick={() => setSelectedBucket(b.key)}
+              className={cn(
+                'py-2 px-2.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all',
+                selectedBucket === b.key
+                  ? 'bg-indigo-50 border-indigo-400 text-indigo-800'
+                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+              )}
+            >
+              {b.label}
+            </button>
+          ))}
         </div>
 
         <div className="space-y-3">
@@ -146,7 +243,7 @@ const TravelStashModal: React.FC<{
             />
           </Field>
           <p className="text-[10px] text-slate-500 leading-relaxed">
-            Top up your travel stash from savings/surplus to hold it back from your "Free to spend" daily food budget. Withdrawing releases funds back into active spending.
+            Bucket expenses and repayments are tracked separately from your daily food budget so your &ldquo;Left to spend today&rdquo; stays accurate.
           </p>
           <div className="grid grid-cols-2 gap-2 pt-1">
             <button
@@ -163,7 +260,7 @@ const TravelStashModal: React.FC<{
               disabled={isSaving || !hasAmount}
               className="py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-bold cursor-pointer hover:bg-emerald-700 disabled:opacity-50"
             >
-              Top Up Stash
+              Top Up Bucket
             </button>
           </div>
         </div>
@@ -530,6 +627,9 @@ const CycleForm: React.FC<CycleFormProps> = ({
         startingCashALL: parseFloat(values.startingCash) || 0,
         bufferPoolALL: parseFloat(values.extraCash) || 0,
         travelStashALL: parseFloat(values.travelStash) || 0,
+        savingsALL: parseFloat(values.savings) || 0,
+        investmentsALL: parseFloat(values.investments) || 0,
+        sharingALL: parseFloat(values.sharing) || 0,
         plannedBigExpensesALL: parseFloat(values.plannedBig) || 0,
       });
     } catch (err) {
@@ -610,6 +710,56 @@ const CycleForm: React.FC<CycleFormProps> = ({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <Field label="Travel / Dream (L)" hint="Held back from Free to spend.">
+          <input
+            type="number"
+            inputMode="decimal"
+            step="any"
+            value={values.travelStash}
+            onChange={update('travelStash')}
+            placeholder="0"
+            className={inputClass}
+          />
+        </Field>
+        <Field label="Savings (L)" hint="Reserve / savings bucket.">
+          <input
+            type="number"
+            inputMode="decimal"
+            step="any"
+            value={values.savings}
+            onChange={update('savings')}
+            placeholder="0"
+            className={inputClass}
+          />
+        </Field>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <Field label="Investments (L)" hint="Investment bucket balance.">
+          <input
+            type="number"
+            inputMode="decimal"
+            step="any"
+            value={values.investments}
+            onChange={update('investments')}
+            placeholder="0"
+            className={inputClass}
+          />
+        </Field>
+        <Field label="Sharing (L)" hint="Shared fronting / reimbursement bucket.">
+          <input
+            type="number"
+            inputMode="decimal"
+            step="any"
+            value={values.sharing}
+            onChange={update('sharing')}
+            placeholder="0"
+            className={inputClass}
+          />
+        </Field>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <Field label="Budget Additions" hint="Legacy field. Real extra money belongs in Bank/Cash at start.">
           <input
             type="number"
@@ -621,33 +771,21 @@ const CycleForm: React.FC<CycleFormProps> = ({
             className={inputClass}
           />
         </Field>
-        <Field label="Travel stash (L)" hint="Balance at cycle start. Held back from Free to spend.">
+        <Field
+          label="Planned big expenses (L)"
+          hint="Rent, utilities, insurance — total for the whole cycle."
+        >
           <input
             type="number"
             inputMode="decimal"
             step="any"
-            value={values.travelStash}
-            onChange={update('travelStash')}
+            value={values.plannedBig}
+            onChange={update('plannedBig')}
             placeholder="0"
             className={inputClass}
           />
         </Field>
       </div>
-
-      <Field
-        label="Planned big expenses (L)"
-        hint="Rent, utilities, insurance — total for the whole cycle."
-      >
-        <input
-          type="number"
-          inputMode="decimal"
-          step="any"
-          value={values.plannedBig}
-          onChange={update('plannedBig')}
-          placeholder="0"
-          className={inputClass}
-        />
-      </Field>
 
       {error && <p className="text-xs text-rose-600 font-medium">{error}</p>}
 
@@ -711,9 +849,32 @@ export const BudgetView: React.FC = () => {
   const [formMode, setFormMode] = useState<FormMode | null>(null);
   const [isDebtsOpen, setIsDebtsOpen] = useState(false);
   const [selectedCounterparty, setSelectedCounterparty] = useState<string | null>(null);
-  const [isTravelStashOpen, setIsTravelStashOpen] = useState(false);
+  const [bucketModalState, setBucketModalState] = useState<{ open: boolean; bucket: BucketKey }>({
+    open: false,
+    bucket: 'travel',
+  });
   const [isAuditOpen, setIsAuditOpen] = useState(false);
   const [infoModal, setInfoModal] = useState<{ title: string; description: string } | null>(null);
+
+  const cycleBucketDeltas = useMemo(() => {
+    const deltas: Record<BucketKey, number> = {
+      travel: 0,
+      savings: 0,
+      investments: 0,
+      sharing: 0,
+    };
+    if (!cycle) return deltas;
+    const cycleStartMs = new Date(`${cycle.startDate}T00:00:00`).getTime();
+    for (const exp of expenses) {
+      if (exp.deleted) continue;
+      if (new Date(exp.timestamp).getTime() < cycleStartMs) continue;
+      const b = exp.fundingBucket;
+      if (b && deltas[b] !== undefined) {
+        deltas[b] -= exp.amountInALL;
+      }
+    }
+    return deltas;
+  }, [cycle, expenses]);
 
   if (isLoading) return <div className="w-full max-w-md mx-auto px-4 py-10 text-center text-xs text-slate-500 font-sans">Loading…</div>;
 
@@ -741,7 +902,7 @@ export const BudgetView: React.FC = () => {
           key="first"
           title="Set up your first cycle"
           submitLabel="Start tracking"
-          notice="A cycle runs from one stipend to the next. Track bank and cash balances separately."
+          notice="A cycle runs from one stipend to the next. Track bank, cash, and money buckets separately."
           initial={{
             stipend: '',
             startDate: toDateInputValue(today),
@@ -750,6 +911,9 @@ export const BudgetView: React.FC = () => {
             startingCash: '',
             extraCash: '0',
             travelStash: '0',
+            savings: '0',
+            investments: '0',
+            sharing: '0',
             plannedBig: '0',
           }}
           onSubmit={saveCycle('first')}
@@ -757,6 +921,13 @@ export const BudgetView: React.FC = () => {
       </div>
     );
   }
+
+  const bucketBalances: Record<BucketKey, number> = {
+    travel: stats.travelStashBalance,
+    savings: (cycle.savingsALL ?? 0) + cycleBucketDeltas.savings,
+    investments: (cycle.investmentsALL ?? 0) + cycleBucketDeltas.investments,
+    sharing: (cycle.sharingALL ?? 0) + cycleBucketDeltas.sharing,
+  };
 
   if (formMode === 'edit') {
     return (
@@ -773,6 +944,9 @@ export const BudgetView: React.FC = () => {
             startingCash: String(cycle.startingCashALL ?? 0),
             extraCash: String(cycle.bufferPoolALL),
             travelStash: String(cycle.travelStashALL),
+            savings: String(cycle.savingsALL ?? 0),
+            investments: String(cycle.investmentsALL ?? 0),
+            sharing: String(cycle.sharingALL ?? 0),
             plannedBig: String(cycle.plannedBigExpensesALL ?? 0),
           }}
           onSubmit={saveCycle('edit')}
@@ -804,6 +978,9 @@ export const BudgetView: React.FC = () => {
             startingCash: String(Math.round(stats.estimatedCashBalance)),
             extraCash: '0',
             travelStash: String(newStash),
+            savings: String(Math.round(bucketBalances.savings)),
+            investments: String(Math.round(bucketBalances.investments)),
+            sharing: String(Math.round(bucketBalances.sharing)),
             plannedBig: String(cycle.plannedBigExpensesALL ?? 0),
           }}
           onSubmit={saveCycle('next')}
@@ -836,7 +1013,13 @@ export const BudgetView: React.FC = () => {
         }}
         initialCounterparty={selectedCounterparty}
       />
-      <TravelStashModal isOpen={isTravelStashOpen} onClose={() => setIsTravelStashOpen(false)} cycle={cycle} stats={stats} />
+      <MoneyBucketsModal
+        isOpen={bucketModalState.open}
+        initialBucket={bucketModalState.bucket}
+        onClose={() => setBucketModalState((prev) => ({ ...prev, open: false }))}
+        cycle={cycle}
+        bucketBalances={bucketBalances}
+      />
       <AuditPanel isOpen={isAuditOpen} onClose={() => setIsAuditOpen(false)} />
 
       {stats.isPaydayReached && (
@@ -885,6 +1068,38 @@ export const BudgetView: React.FC = () => {
             <span>{format(stats.consumed)} spent</span>
             <span>{format(stats.cycleBudget)} budget</span>
           </div>
+        </div>
+      </div>
+
+      {/* Money Buckets: Travel / Dream, Savings, Investments, Sharing */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-3">
+        <div className="flex items-center justify-between pb-1 border-b border-slate-100">
+          <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Money Buckets</h4>
+          <button
+            type="button"
+            onClick={() => setBucketModalState({ open: true, bucket: 'travel' })}
+            className="text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
+          >
+            Adjust Buckets
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          {BUCKET_META.map((b) => (
+            <button
+              key={b.key}
+              type="button"
+              onClick={() => setBucketModalState({ open: true, bucket: b.key })}
+              className="p-3 rounded-2xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                {b.icon}
+                <span className="truncate">{b.label}</span>
+              </div>
+              <p className="text-sm sm:text-base font-mono font-extrabold text-slate-900 truncate">
+                {format(bucketBalances[b.key])}
+              </p>
+            </button>
+          ))}
         </div>
       </div>
 
@@ -938,11 +1153,11 @@ export const BudgetView: React.FC = () => {
         />
         <StatTile
           icon={<PiggyBank className="w-3.5 h-3.5 text-rose-600" />}
-          label="Travel stash"
+          label="Travel / Dream"
           value={format(stats.travelStashBalance)}
           sub="1-tap top up / withdraw"
           negative={stats.travelStashBalance < 0}
-          onClick={() => setIsTravelStashOpen(true)}
+          onClick={() => setBucketModalState({ open: true, bucket: 'travel' })}
         />
       </div>
 

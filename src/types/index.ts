@@ -13,6 +13,8 @@ export type Category =
   | 'Travel'
   | 'Other';
 
+export type FundingBucket = 'travel' | 'savings' | 'investments' | 'sharing';
+
 export type VendorType =
   | 'Pazar'
   | 'Supermarket'
@@ -55,6 +57,7 @@ export interface ExpenseRecord {
   estimatedMeals?: number;
   timestamp: string;
   paidWith?: PaymentSource;
+  fundingBucket?: FundingBucket;
 
   /**
    * When set, this expense only counts this much against the budget.
@@ -159,6 +162,11 @@ export interface BudgetCycle {
    * Stored in ALL. Optional so existing cycles keep working.
    */
   investmentsALL?: number;
+
+  /**
+   * Optional sharing bucket balance stored in ALL.
+   */
+  sharingALL?: number;
 
   /**
    * Total planned big expenses for the cycle (rent, bills, etc).

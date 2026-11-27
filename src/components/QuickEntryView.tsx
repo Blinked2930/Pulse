@@ -63,6 +63,14 @@ import { cn } from '../utils/cn';
 
 type EntryMode = 'expense' | 'withdraw' | 'lend' | 'settle';
 type PayMethod = 'Cash' | 'Card' | 'SomeoneElse';
+type FundingBucket = 'travel' | 'savings' | 'investments' | 'sharing';
+
+const FUNDING_BUCKETS: ReadonlyArray<{ id: FundingBucket; label: string }> = [
+  { id: 'travel', label: 'Travel / Dream' },
+  { id: 'savings', label: 'Savings' },
+  { id: 'investments', label: 'Investments' },
+  { id: 'sharing', label: 'Sharing' },
+];
 
 const MODES: { id: EntryMode; label: string; icon: React.ReactNode }[] = [
   { id: 'expense', label: 'Expense', icon: <Zap className="w-3.5 h-3.5" /> },
@@ -253,8 +261,9 @@ export const QuickEntryView: React.FC = () => {
   const [amountStr, setAmountStr] = useState<string>('');
   const [mode, setMode] = useState<EntryMode>('expense');
 
-  const [category, setCategory] = useState<Category>('Eating Out');
+  const [category, setCategory] = useState<Category>('Groceries');
   const [payMethod, setPayMethod] = useState<PayMethod>('Cash');
+  const [fundingBucket, setFundingBucket] = useState<FundingBucket | undefined>(undefined);
   const [payerName, setPayerName] = useState<string>('');
 
   const [isSplitWithFriend, setIsSplitWithFriend] = useState<boolean>(false);
@@ -447,6 +456,7 @@ export const QuickEntryView: React.FC = () => {
     setAmountStr('');
     setItemName('');
     setShareAmountStr('');
+    setFundingBucket(undefined);
     setLendPerson('');
     setLendNote('');
     setLendSyncGroupId('');
@@ -471,6 +481,7 @@ export const QuickEntryView: React.FC = () => {
       })
     );
     setPayMethod(expense.walletNeutral ? 'SomeoneElse' : ((expense.paidWith as PayMethod) ?? 'Card'));
+    setFundingBucket(expense.fundingBucket);
     setItemName(expense.itemName ?? '');
     setShareAmountStr('');
 
@@ -668,14 +679,19 @@ export const QuickEntryView: React.FC = () => {
           currency: defaultAppCurrency,
           category,
           itemName: itemName.trim() || undefined,
+          fundingBucket,
         };
 
         if (editingId) {
           const updates: Partial<Omit<ExpenseRecord, 'id'>> = {
             ...baseData,
             paidWith: payMethod === 'SomeoneElse' ? undefined : (payMethod as PaymentSource),
-            walletNeutral: payMethod === 'SomeoneElse',
-            budgetAmountALL: isSplitWithFriend && friendShareAmount > 0 ? myShareALL : undefined,
+            walletNeutral: payMethod === 'SomeoneElse' || Boolean(fundingBucket),
+            budgetAmountALL: fundingBucket
+              ? 0
+              : isSplitWithFriend && friendShareAmount > 0
+                ? myShareALL
+                : undefined,
           };
           const dateChanged = dateOverride !== originalDateOverride;
           if (dateChanged) {
@@ -737,7 +753,8 @@ export const QuickEntryView: React.FC = () => {
             const newExpense = await addExpense({
               ...baseData,
               paidWith: payMethod as PaymentSource,
-              budgetAmountALL: myShareALL,
+              budgetAmountALL: fundingBucket ? 0 : myShareALL,
+              walletNeutral: Boolean(fundingBucket),
               debtId: debt.id,
               isDebtOrigin: true,
               timestamp,
@@ -766,6 +783,8 @@ export const QuickEntryView: React.FC = () => {
             await addExpense({
               ...baseData,
               paidWith: payMethod as PaymentSource,
+              budgetAmountALL: fundingBucket ? 0 : undefined,
+              walletNeutral: Boolean(fundingBucket),
               timestamp,
             });
             const latencyMs = Math.round(performance.now() - startTime);
@@ -1127,6 +1146,43 @@ export const QuickEntryView: React.FC = () => {
             </div>
 
             {(payMethod === 'Cash' || payMethod === 'Card') && (
+              <div className="space-y-1.5">
+                <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">
+                  Money Bucket (Optional)
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setFundingBucket(undefined)}
+                    className={cn(
+                      'py-2 px-2.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all',
+                      !fundingBucket
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                    )}
+                  >
+                    Daily Budget
+                  </button>
+                  {FUNDING_BUCKETS.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setFundingBucket(b.id)}
+                      className={cn(
+                        'py-2 px-2.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all',
+                        fundingBucket === b.id
+                          ? 'bg-indigo-50 border-indigo-400 text-indigo-800'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                      )}
+                    >
+                      {b.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(payMethod === 'Cash' || payMethod === 'Card') && (
               <div className="pt-1">
                 {!isSplitWithFriend ? (
                   <button
@@ -1280,7 +1336,12 @@ export const QuickEntryView: React.FC = () => {
                         </div>
                         <div className="flex justify-between items-center pt-1 border-t border-slate-100 text-emerald-700">
                           <span className="font-bold">Hits Your Daily Budget:</span>
-                          <span className="font-mono font-extrabold">{formatCurrency(Math.max(0, parsedAmount - friendShareAmount), defaultAppCurrency)}</span>
+                          <span className="font-mono font-extrabold">
+                            {formatCurrency(
+                              fundingBucket ? 0 : Math.max(0, parsedAmount - friendShareAmount),
+                              defaultAppCurrency
+                            )}
+                          </span>
                         </div>
                       </div>
                     )}
