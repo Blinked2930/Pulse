@@ -11,6 +11,15 @@ import {
 } from '../types';
 import { normalizeCategory } from './categoryConfig';
 
+export type FundingBucket = 'travel' | 'savings' | 'investments' | 'sharing';
+
+export interface BucketDeltasALL {
+  travel: number;
+  savings: number;
+  investments: number;
+  sharing: number;
+}
+
 export interface BridgeGroupMember {
   _id: string;
   name: string;
@@ -34,6 +43,7 @@ export interface BridgeGroupExpense {
   splitType: 'equal' | 'exact' | 'shares';
   splits: Array<{ memberId: string; amountALL: number; amountGroup?: number }>;
   paidWith?: 'Cash' | 'Card';
+  fundingBucket?: FundingBucket;
   isBigExpense?: boolean;
   syncToPulse?: boolean;
   pulseSourceExpenseId?: string;
@@ -51,6 +61,7 @@ export interface BridgeGroupSettlement {
   fxRateToALL?: number;
   currency: string;
   paidWith?: 'Cash' | 'Card';
+  fundingBucket?: FundingBucket;
   timestamp: number;
 }
 
@@ -93,7 +104,6 @@ export interface BridgeCycleRollup {
   settlementsOut: BridgeGroupSettlement[];
   settlementsIn: BridgeGroupSettlement[];
 
-  // Physical wallet outflows / inflows in ALL (for Bank & Cash balances)
   totalExpensesYouPaidALL: number;
   totalExpensesYouPaidCardALL: number;
   totalExpensesYouPaidCashALL: number;
@@ -108,17 +118,17 @@ export interface BridgeCycleRollup {
   walletCardDeltaALL: number;
   walletCashDeltaALL: number;
 
-  // Your personal consumption shares ONLY (never your friend's portion)
+  bucketDeltasALL: BucketDeltasALL;
+
   totalMyConsumptionALL: number;
-  totalMyRegularBudgetShareALL: number; // Counts against daily Left to Spend
-  totalMyBigExpenseShareALL: number;    // Counts against Planned Big Expenses
-  totalMyTravelShareALL: number;        // Counts against Travel Stash
-  totalYourSharesALL: number;           // Legacy alias: shares of others' expenses
+  totalMyRegularBudgetShareALL: number;
+  totalMyBigExpenseShareALL: number;
+  totalMyTravelShareALL: number;
+  totalYourSharesALL: number;
 
   categoryTotals: Partial<Record<Category, number>>;
   categoryCounts: Partial<Record<Category, number>>;
 
-  // Virtual ExpenseRecords representing your personal share for Insights & Budget
   virtualExpenses: ExpenseRecord[];
 }
 
@@ -141,7 +151,6 @@ function normalizeExpenseAmounts(
     return { amountInALL: exp.amountInALL, splits: exp.splits };
   }
   const rate = rates[cur];
-  // Guard against pre-fix records where amountInALL was stored 1:1 with non-ALL amount
   if (rate && rate !== 1 && Math.abs(exp.amountInALL - exp.amount) < 0.001) {
     const fixedTotal = Math.round(exp.amount * rate * 100) / 100;
     const fixedSplits = exp.splits.map((s) => ({
@@ -235,6 +244,13 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
     walletCardDeltaALL: 0,
     walletCashDeltaALL: 0,
 
+    bucketDeltasALL: {
+      travel: 0,
+      savings: 0,
+      investments: 0,
+      sharing: 0,
+    },
+
     totalMyConsumptionALL: 0,
     totalMyRegularBudgetShareALL: 0,
     totalMyBigExpenseShareALL: 0,
@@ -246,7 +262,6 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
     virtualExpenses: [],
   };
 
-  // Build unified list of group details from either array or map + summaries
   const detailsList: BridgeGroupDetails[] = [];
   if (Array.isArray(input.groupDetailsList) && input.groupDetailsList.length > 0) {
     detailsList.push(...input.groupDetailsList);
@@ -264,10 +279,8 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
     const memberNameById = new Map<string, string>();
     for (const m of details.members) memberNameById.set(m._id, m.name);
 
-    // ---- Expenses ----
     for (const exp of details.expenses) {
       if (exp.timestamp < input.cycleStartMs) continue;
-      // Skip expenses explicitly opted out of Pulse Budget tracking
       if (exp.syncToPulse === false) continue;
 
       const normalized = normalizeExpenseAmounts(exp, rates);
@@ -277,12 +290,39 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
       const foodType = normalizeFoodType(exp.foodType);
       const category = mapDivvyCategory(exp.category, { vendorType, foodType });
       const isBig = Boolean(exp.isBigExpense);
+      const bucket = exp.fundingBucket;
       const estimatedMeals =
         typeof exp.estimatedMeals === 'number' && exp.estimatedMeals > 0
           ? exp.estimatedMeals
           : undefined;
 
-      // 1. Physical wallet outflow if YOU paid the bill
+      const yourSplit = normalized.splits.find((s) => s.memberId === self._id);
+      const myShareALL = yourSplit ? Math.max(0, yourSplit.amountALL) : 0;
+
+      if (bucket) {
+        if (youPaid) {
+          result.bucketDeltasALL[bucket] -= normalized.amountInALL;
+        }
+        result.virtualExpenses.push({
+          id: `divvy_${exp._id}`,
+          amount: myShareALL > 0 ? myShareALL : normalized.amountInALL,
+          currency: 'ALL',
+          amountInALL: myShareALL > 0 ? myShareALL : normalized.amountInALL,
+          budgetAmountALL: 0,
+          category,
+          vendorType,
+          foodType,
+          estimatedMeals,
+          itemName: `${exp.title} (${details.group.name})`,
+          paidWith: source,
+          walletNeutral: true,
+          isBigExpense: false,
+          timestamp: new Date(exp.timestamp).toISOString(),
+          isSynced: true,
+        });
+        continue;
+      }
+
       if (youPaid) {
         const enriched: BridgeGroupExpense = {
           ...exp,
@@ -300,10 +340,6 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
           result.totalExpensesYouPaidCardALL += normalized.amountInALL;
         }
       }
-
-      // 2. YOUR personal consumption share ONLY (whether you paid or someone else paid)
-      const yourSplit = normalized.splits.find((s) => s.memberId === self._id);
-      const myShareALL = yourSplit ? Math.max(0, yourSplit.amountALL) : 0;
 
       if (myShareALL > 0) {
         const paidByName = memberNameById.get(exp.paidByMemberId) ?? 'Someone';
@@ -340,7 +376,6 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
           result.totalMyRegularBudgetShareALL += myShareALL;
         }
 
-        // Virtual ExpenseRecord for unified analytics & budget aggregation
         result.virtualExpenses.push({
           id: `divvy_${exp._id}`,
           amount: myShareALL,
@@ -353,7 +388,7 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
           estimatedMeals,
           itemName: `${exp.title} (${details.group.name})`,
           paidWith: source,
-          walletNeutral: true, // Wallet delta is already applied via walletCardDeltaALL / walletCashDeltaALL
+          walletNeutral: true,
           isBigExpense: isBig,
           timestamp: new Date(exp.timestamp).toISOString(),
           isSynced: true,
@@ -361,12 +396,22 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
       }
     }
 
-    // ---- Settlements ----
     for (const set of details.settlements) {
       if (set.timestamp < input.cycleStartMs) continue;
 
       const normalizedAmountALL = normalizeSettlementAmountALL(set, rates);
       const source: 'Cash' | 'Card' = set.paidWith === 'Cash' ? 'Cash' : 'Card';
+      const bucket = set.fundingBucket;
+
+      if (bucket) {
+        if (set.toMemberId === self._id) {
+          result.bucketDeltasALL[bucket] += normalizedAmountALL;
+        } else if (set.fromMemberId === self._id) {
+          result.bucketDeltasALL[bucket] -= normalizedAmountALL;
+        }
+        continue;
+      }
+
       const enriched: BridgeGroupSettlement = {
         ...set,
         amountALL: normalizedAmountALL,
