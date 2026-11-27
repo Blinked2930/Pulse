@@ -18,6 +18,7 @@ import {
   Trash2,
   TrendingUp,
   Users,
+  ChevronDown,
 } from 'lucide-react';
 import type { BudgetCycle, CustomAccount, PaymentSource } from '../types';
 import { addExpense, saveBudgetCycle } from '../db';
@@ -853,6 +854,7 @@ export const BudgetView: React.FC = () => {
     open: false,
     bucket: 'travel',
   });
+  const [isBucketsExpanded, setIsBucketsExpanded] = useState(false);
   const [isAuditOpen, setIsAuditOpen] = useState(false);
   const [infoModal, setInfoModal] = useState<{ title: string; description: string } | null>(null);
 
@@ -928,6 +930,12 @@ export const BudgetView: React.FC = () => {
     investments: (cycle.investmentsALL ?? 0) + cycleBucketDeltas.investments,
     sharing: (cycle.sharingALL ?? 0) + cycleBucketDeltas.sharing,
   };
+
+  const totalBucketsBalance =
+    bucketBalances.travel +
+    bucketBalances.savings +
+    bucketBalances.investments +
+    bucketBalances.sharing;
 
   if (formMode === 'edit') {
     return (
@@ -1035,6 +1043,7 @@ export const BudgetView: React.FC = () => {
         </div>
       )}
 
+      {/* 1. Primary Daily Allowance Card */}
       <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-sm">
         <div className="flex items-center justify-between">
           <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -1071,69 +1080,16 @@ export const BudgetView: React.FC = () => {
         </div>
       </div>
 
-      {/* Money Buckets: Travel / Dream, Savings, Investments, Sharing */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-3">
-        <div className="flex items-center justify-between pb-1 border-b border-slate-100">
-          <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Money Buckets</h4>
-          <button
-            type="button"
-            onClick={() => setBucketModalState({ open: true, bucket: 'travel' })}
-            className="text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
-          >
-            Adjust Buckets
-          </button>
-        </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          {BUCKET_META.map((b) => (
-            <button
-              key={b.key}
-              type="button"
-              onClick={() => setBucketModalState({ open: true, bucket: b.key })}
-              className="p-3 rounded-2xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 text-left transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                {b.icon}
-                <span className="truncate">{b.label}</span>
-              </div>
-              <p className="text-sm sm:text-base font-mono font-extrabold text-slate-900 truncate">
-                {format(bucketBalances[b.key])}
-              </p>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <DebtsAndSharedCard
-          localDebts={openDebts}
-          onOpenDebtsPanel={handleOpenDebtsPanel}
-        />
-      </div>
-
-      <BigExpensesCard cycle={cycle} expenses={expenses} />
-
-      <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
-        <div className="flex items-center justify-between pb-1 border-b border-slate-100">
-          <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Account Reconciliation</h4>
-          <span className="text-[10px] text-slate-400">Live Balances</span>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <ReconcileRow icon={<Landmark className="w-3 h-3" />} label="Raiffeisen Bank" estimated={stats.estimatedBankBalance} paidWith="Card" />
-          <ReconcileRow icon={<Banknote className="w-3 h-3" />} label="Physical Cash" estimated={stats.estimatedCashBalance} paidWith="Cash" />
-        </div>
-
-        <CustomAccountsManager cycle={cycle} />
-      </div>
-
+      {/* 2. Key Cycle & Balance Stats (no duplicate Travel tile) */}
       <div className="grid grid-cols-2 gap-2.5">
         <StatTile
           icon={<Wallet className="w-3.5 h-3.5 text-emerald-600" />}
-          label="Remaining"
-          value={format(stats.remaining)}
-          sub="free to spend"
-          negative={stats.remaining < 0}
+          label="Free to spend"
+          value={format(stats.freeToSpend)}
+          sub="after bills & buckets"
+          negative={stats.freeToSpend < 0}
           showInfo
-          onClick={() => setInfoModal({ title: 'Remaining = Free to spend', description: 'The money you can still spend before your next payday: bank + cash minus rent/bills and travel stash.' })}
+          onClick={() => setInfoModal({ title: 'Free to Spend', description: 'Wallet total minus unpaid rent/bills, amounts you owe, and money held in buckets.' })}
         />
         <StatTile
           icon={<CalendarDays className="w-3.5 h-3.5 text-cyan-600" />}
@@ -1152,21 +1108,42 @@ export const BudgetView: React.FC = () => {
           onClick={() => setInfoModal({ title: 'Buffer Pool', description: 'Money saved by spending less than the daily burn rate.' })}
         />
         <StatTile
-          icon={<PiggyBank className="w-3.5 h-3.5 text-rose-600" />}
-          label="Travel / Dream"
-          value={format(stats.travelStashBalance)}
-          sub="1-tap top up / withdraw"
-          negative={stats.travelStashBalance < 0}
-          onClick={() => setBucketModalState({ open: true, bucket: 'travel' })}
+          icon={<TrendingUp className="w-3.5 h-3.5 text-indigo-600" />}
+          label="Net worth"
+          value={format(grandTotal)}
+          sub="wallet + debts"
+          negative={grandTotal < 0}
+          showInfo
+          onClick={() => setInfoModal({ title: 'Net Worth', description: 'Wallet total (bank + cash) plus owed to you minus what you owe.' })}
         />
       </div>
 
-      {stats.travelSpent > 0 && (
-        <p className="text-[11px] text-slate-500 px-1">
-          {format(stats.travelSpent)} of Travel spending is paid from the stash, not the daily budget.
-        </p>
-      )}
+      {/* 3. Debts & Shared Balances (prioritized above buckets) */}
+      <div>
+        <DebtsAndSharedCard
+          localDebts={openDebts}
+          onOpenDebtsPanel={handleOpenDebtsPanel}
+        />
+      </div>
 
+      {/* 4. Planned Big Expenses */}
+      <BigExpensesCard cycle={cycle} expenses={expenses} />
+
+      {/* 5. Account Reconciliation */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+        <div className="flex items-center justify-between pb-1 border-b border-slate-100">
+          <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Account Reconciliation</h4>
+          <span className="text-[10px] text-slate-400">Live Balances</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <ReconcileRow icon={<Landmark className="w-3 h-3" />} label="Raiffeisen Bank" estimated={stats.estimatedBankBalance} paidWith="Card" />
+          <ReconcileRow icon={<Banknote className="w-3 h-3" />} label="Physical Cash" estimated={stats.estimatedCashBalance} paidWith="Cash" />
+        </div>
+
+        <CustomAccountsManager cycle={cycle} />
+      </div>
+
+      {/* 6. Where Is My Money Breakdown */}
       <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -1248,15 +1225,62 @@ export const BudgetView: React.FC = () => {
             <span className="text-slate-700 font-semibold">= Net worth</span>
             <span className="text-slate-900 font-bold">{format(grandTotal)}</span>
           </div>
-          {stats.travelStashBalance > 0 && (
-            <p className="text-[10px] text-slate-400 font-sans pt-0.5">
-              Your {format(stats.travelStashBalance)} travel stash is part of the wallet total, not extra money.
-            </p>
-          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 pt-2">
+      {/* 7. Compact Collapsible Money Buckets (secondary section) */}
+      <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-2.5">
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setIsBucketsExpanded((prev) => !prev)}
+            className="flex items-center gap-2 text-left cursor-pointer group"
+          >
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider group-hover:text-slate-700">
+              Money Buckets
+            </span>
+            <span className="text-xs font-mono font-bold text-slate-700">
+              {format(totalBucketsBalance)}
+            </span>
+            <ChevronDown
+              className={cn(
+                'w-3.5 h-3.5 text-slate-400 transition-transform',
+                isBucketsExpanded && 'rotate-180'
+              )}
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => setBucketModalState({ open: true, bucket: 'travel' })}
+            className="text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
+          >
+            Adjust
+          </button>
+        </div>
+
+        {isBucketsExpanded && (
+          <div className="divide-y divide-slate-100 pt-1 border-t border-slate-100 animate-in fade-in">
+            {BUCKET_META.map((b) => (
+              <button
+                key={b.key}
+                type="button"
+                onClick={() => setBucketModalState({ open: true, bucket: b.key })}
+                className="w-full py-2 flex items-center justify-between text-xs hover:bg-slate-50 px-1.5 rounded-lg transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-2 font-semibold text-slate-700">
+                  {b.icon}
+                  <span>{b.label}</span>
+                </span>
+                <span className="font-mono font-bold text-slate-900">
+                  {format(bucketBalances[b.key])}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5 pt-1">
         <button
           type="button"
           onClick={() => setFormMode('edit')}

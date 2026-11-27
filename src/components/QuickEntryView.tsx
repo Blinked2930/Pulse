@@ -31,6 +31,7 @@ import {
   Calculator,
   ChevronsUpDown,
   UserCheck,
+  ChevronDown,
 } from 'lucide-react';
 import {
   type Category,
@@ -264,6 +265,7 @@ export const QuickEntryView: React.FC = () => {
   const [category, setCategory] = useState<Category>('Groceries');
   const [payMethod, setPayMethod] = useState<PayMethod>('Cash');
   const [fundingBucket, setFundingBucket] = useState<FundingBucket | undefined>(undefined);
+  const [showOtherBuckets, setShowOtherBuckets] = useState<boolean>(false);
   const [payerName, setPayerName] = useState<string>('');
 
   const [isSplitWithFriend, setIsSplitWithFriend] = useState<boolean>(false);
@@ -457,6 +459,7 @@ export const QuickEntryView: React.FC = () => {
     setItemName('');
     setShareAmountStr('');
     setFundingBucket(undefined);
+    setShowOtherBuckets(false);
     setLendPerson('');
     setLendNote('');
     setLendSyncGroupId('');
@@ -482,6 +485,7 @@ export const QuickEntryView: React.FC = () => {
     );
     setPayMethod(expense.walletNeutral ? 'SomeoneElse' : ((expense.paidWith as PayMethod) ?? 'Card'));
     setFundingBucket(expense.fundingBucket);
+    setShowOtherBuckets(Boolean(expense.fundingBucket));
     setItemName(expense.itemName ?? '');
     setShareAmountStr('');
 
@@ -855,6 +859,8 @@ export const QuickEntryView: React.FC = () => {
     emoji: '👥',
   }));
 
+  const selectedBucketLabel = FUNDING_BUCKETS.find((b) => b.id === fundingBucket)?.label;
+
   return (
     <div className="w-full max-w-md mx-auto px-4 py-4 space-y-6 font-sans">
       <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white border border-slate-200 shadow-xs">
@@ -1146,39 +1152,67 @@ export const QuickEntryView: React.FC = () => {
             </div>
 
             {(payMethod === 'Cash' || payMethod === 'Card') && (
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">
-                  Money Bucket (Optional)
+                  Money Bucket
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setFundingBucket(undefined)}
+                    onClick={() => {
+                      setFundingBucket(undefined);
+                      setShowOtherBuckets(false);
+                    }}
                     className={cn(
-                      'py-2 px-2.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all',
-                      !fundingBucket
+                      'py-2 px-3 rounded-xl border text-xs font-bold text-center cursor-pointer transition-all',
+                      !fundingBucket && !showOtherBuckets
                         ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
                         : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                     )}
                   >
                     Daily Budget
                   </button>
-                  {FUNDING_BUCKETS.map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => setFundingBucket(b.id)}
+                  <button
+                    type="button"
+                    onClick={() => setShowOtherBuckets((prev) => !prev)}
+                    className={cn(
+                      'py-2 px-3 rounded-xl border text-xs font-bold text-center cursor-pointer transition-all flex items-center justify-center gap-1',
+                      fundingBucket || showOtherBuckets
+                        ? 'bg-indigo-50 border-indigo-400 text-indigo-800'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                    )}
+                  >
+                    <span className="truncate">
+                      {selectedBucketLabel ? `Other: ${selectedBucketLabel}` : 'Other'}
+                    </span>
+                    <ChevronDown
                       className={cn(
-                        'py-2 px-2.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all',
-                        fundingBucket === b.id
-                          ? 'bg-indigo-50 border-indigo-400 text-indigo-800'
-                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        'w-3.5 h-3.5 shrink-0 transition-transform',
+                        showOtherBuckets && 'rotate-180'
                       )}
-                    >
-                      {b.label}
-                    </button>
-                  ))}
+                    />
+                  </button>
                 </div>
+
+                {showOtherBuckets && (
+                  <div className="grid grid-cols-2 gap-1.5 pt-0.5 animate-in fade-in">
+                    {FUNDING_BUCKETS.map((b) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => setFundingBucket(fundingBucket === b.id ? undefined : b.id)}
+                        className={cn(
+                          'py-2 px-2.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all',
+                          fundingBucket === b.id
+                            ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                        )}
+                      >
+                        {b.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
