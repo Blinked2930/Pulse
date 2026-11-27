@@ -26,7 +26,7 @@ import { useBudgetCycle } from '../hooks/useBudgetCycle';
 import { useDebts } from '../hooks/useDebts';
 import { useExpenses } from '../hooks/useExpenses';
 import { useCurrency } from '../hooks/useCurrency';
-import { convertToALL } from '../utils/currency';
+import { convertToALL, convertFromALL } from '../utils/currency';
 import { addDays, toDateInputValue } from '../utils/budget';
 import { cn } from '../utils/cn';
 import { DebtsPanel } from './DebtsPanel';
@@ -113,7 +113,7 @@ const MoneyBucketsModal: React.FC<{
   const [selectedBucket, setSelectedBucket] = useState<BucketKey>(initialBucket);
   const [amountStr, setAmountStr] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const { format } = useCurrency();
+  const { currency, format } = useCurrency();
 
   React.useEffect(() => {
     if (isOpen) {
@@ -126,8 +126,9 @@ const MoneyBucketsModal: React.FC<{
 
   const meta = BUCKET_META.find((b) => b.key === selectedBucket) ?? BUCKET_META[0];
   const currentBalance = bucketBalances[selectedBucket] ?? 0;
-  const amount = parseFloat(amountStr);
-  const hasAmount = !Number.isNaN(amount) && amount > 0;
+  const parsedInput = parseFloat(amountStr.replace(/,/g, '.'));
+  const hasAmount = !Number.isNaN(parsedInput) && parsedInput > 0;
+  const amountALL = hasAmount ? convertToALL(parsedInput, currency) : 0;
 
   const getCycleBucketValue = (key: BucketKey): number => {
     if (key === 'travel') return cycle.travelStashALL ?? 0;
@@ -137,21 +138,27 @@ const MoneyBucketsModal: React.FC<{
   };
 
   const handleAdd = async () => {
-    if (!hasAmount) return;
+    if (!hasAmount || amountALL <= 0) return;
     setIsSaving(true);
     await saveBudgetCycle({
       ...cycle,
       travelStashALL:
-        selectedBucket === 'travel' ? getCycleBucketValue('travel') + amount : getCycleBucketValue('travel'),
+        selectedBucket === 'travel'
+          ? getCycleBucketValue('travel') + amountALL
+          : getCycleBucketValue('travel'),
       savingsALL:
-        selectedBucket === 'savings' ? getCycleBucketValue('savings') + amount : getCycleBucketValue('savings'),
+        selectedBucket === 'savings'
+          ? getCycleBucketValue('savings') + amountALL
+          : getCycleBucketValue('savings'),
       investmentsALL:
         selectedBucket === 'investments'
-          ? getCycleBucketValue('investments') + amount
+          ? getCycleBucketValue('investments') + amountALL
           : getCycleBucketValue('investments'),
       sharingALL:
-        selectedBucket === 'sharing' ? getCycleBucketValue('sharing') + amount : getCycleBucketValue('sharing'),
-      bufferPoolALL: cycle.bufferPoolALL - amount,
+        selectedBucket === 'sharing'
+          ? getCycleBucketValue('sharing') + amountALL
+          : getCycleBucketValue('sharing'),
+      bufferPoolALL: cycle.bufferPoolALL - amountALL,
     });
     setAmountStr('');
     setIsSaving(false);
@@ -159,27 +166,27 @@ const MoneyBucketsModal: React.FC<{
   };
 
   const handleWithdraw = async () => {
-    if (!hasAmount) return;
+    if (!hasAmount || amountALL <= 0) return;
     setIsSaving(true);
     await saveBudgetCycle({
       ...cycle,
       travelStashALL:
         selectedBucket === 'travel'
-          ? Math.max(0, getCycleBucketValue('travel') - amount)
+          ? Math.max(0, getCycleBucketValue('travel') - amountALL)
           : getCycleBucketValue('travel'),
       savingsALL:
         selectedBucket === 'savings'
-          ? Math.max(0, getCycleBucketValue('savings') - amount)
+          ? Math.max(0, getCycleBucketValue('savings') - amountALL)
           : getCycleBucketValue('savings'),
       investmentsALL:
         selectedBucket === 'investments'
-          ? Math.max(0, getCycleBucketValue('investments') - amount)
+          ? Math.max(0, getCycleBucketValue('investments') - amountALL)
           : getCycleBucketValue('investments'),
       sharingALL:
         selectedBucket === 'sharing'
-          ? Math.max(0, getCycleBucketValue('sharing') - amount)
+          ? Math.max(0, getCycleBucketValue('sharing') - amountALL)
           : getCycleBucketValue('sharing'),
-      bufferPoolALL: cycle.bufferPoolALL + amount,
+      bufferPoolALL: cycle.bufferPoolALL + amountALL,
     });
     setAmountStr('');
     setIsSaving(false);
@@ -232,7 +239,7 @@ const MoneyBucketsModal: React.FC<{
         </div>
 
         <div className="space-y-3">
-          <Field label="Amount to move (L)">
+          <Field label={`Amount to move (${currency})`}>
             <input
               type="number"
               inputMode="decimal"
@@ -243,6 +250,11 @@ const MoneyBucketsModal: React.FC<{
               className={inputClass}
             />
           </Field>
+          {hasAmount && currency !== 'ALL' && (
+            <p className="text-[11px] font-mono text-emerald-600 font-semibold">
+              ≈ {Math.round(amountALL).toLocaleString()} L base Lek
+            </p>
+          )}
           <p className="text-[10px] text-slate-500 leading-relaxed">
             Bucket expenses and repayments are tracked separately from your daily food budget so your &ldquo;Left to spend today&rdquo; stays accurate.
           </p>
@@ -280,20 +292,21 @@ const ReconcileRow: React.FC<{
   const [isReconciling, setIsReconciling] = useState(false);
   const [showDialog, setShowDialog] = useState(false);
   const dismissedValueRef = useRef<string | null>(null);
-  const { format } = useCurrency();
+  const { currency, format } = useCurrency();
 
-  const actual = parseFloat(actualStr);
-  const hasActual = actualStr.trim() !== '' && !Number.isNaN(actual);
-  const variance = hasActual ? actual - estimated : 0;
-  const matches = hasActual && Math.abs(variance) < 1;
-  const amountToLog = hasActual ? estimated - actual : 0;
-  const hasDiscrepancy = hasActual && !matches && Math.abs(amountToLog) >= 1;
+  const parsedActual = parseFloat(actualStr.replace(/,/g, '.'));
+  const hasActual = actualStr.trim() !== '' && !Number.isNaN(parsedActual);
+  const actualALL = hasActual ? convertToALL(parsedActual, currency) : 0;
+  const varianceALL = hasActual ? actualALL - estimated : 0;
+  const matches = hasActual && Math.abs(varianceALL) < 1;
+  const amountToLogALL = hasActual ? estimated - actualALL : 0;
+  const hasDiscrepancy = hasActual && !matches && Math.abs(amountToLogALL) >= 1;
 
   const handleReconcile = async () => {
     if (!hasDiscrepancy) return;
     setIsReconciling(true);
     await addExpense({
-      amount: amountToLog,
+      amount: amountToLogALL,
       currency: 'ALL',
       category: 'Other',
       paidWith,
@@ -328,7 +341,7 @@ const ReconcileRow: React.FC<{
         value={actualStr}
         onChange={(e) => setActualStr(e.target.value)}
         onBlur={handleBlur}
-        placeholder="Actual"
+        placeholder={`Actual (${currency})`}
         className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:bg-white"
       />
 
@@ -344,9 +357,9 @@ const ReconcileRow: React.FC<{
           <div className="flex items-start gap-1.5">
             <TriangleAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
-              {variance < 0
-                ? `${format(Math.abs(variance))} less than expected.`
-                : `${format(variance)} more than expected.`}
+              {varianceALL < 0
+                ? `${format(Math.abs(varianceALL))} less than expected.`
+                : `${format(varianceALL)} more than expected.`}
             </span>
           </div>
           <button
@@ -354,7 +367,7 @@ const ReconcileRow: React.FC<{
             onClick={() => setShowDialog(true)}
             className="bg-amber-100 hover:bg-amber-200 text-amber-800 py-1 px-2 rounded-lg font-bold transition-colors text-center cursor-pointer text-[10px]"
           >
-            Log {format(Math.abs(amountToLog))}
+            Log {format(Math.abs(amountToLogALL))}
           </button>
         </div>
       )}
@@ -378,16 +391,16 @@ const ReconcileRow: React.FC<{
               <div className="min-w-0">
                 <h3 className="text-base font-bold text-slate-900">Log a {label} discrepancy?</h3>
                 <p className="text-xs text-slate-500 mt-1">
-                  Pulse expects {format(estimated)} in {label.toLowerCase()}, but you entered {format(actual)}.
+                  Pulse expects {format(estimated)} in {label.toLowerCase()}, but you entered {format(actualALL)}.
                 </p>
               </div>
             </div>
 
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
               <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Effect on balance</p>
-              <p className={cn('text-lg font-mono font-bold mt-0.5', amountToLog > 0 ? 'text-rose-600' : 'text-emerald-600')}>
-                {amountToLog > 0 ? '−' : '+'}
-                {format(Math.abs(amountToLog))}
+              <p className={cn('text-lg font-mono font-bold mt-0.5', amountToLogALL > 0 ? 'text-rose-600' : 'text-emerald-600')}>
+                {amountToLogALL > 0 ? '−' : '+'}
+                {format(Math.abs(amountToLogALL))}
               </p>
             </div>
 
@@ -422,11 +435,15 @@ const ReconcileRow: React.FC<{
 const CustomAccountsManager: React.FC<{
   cycle: BudgetCycle;
 }> = ({ cycle }) => {
+  const { currency: defaultCurrency, format } = useCurrency();
   const [showAddForm, setShowAddForm] = useState(false);
   const [accountName, setAccountName] = useState('');
-  const [accountCurrency, setAccountCurrency] = useState('USD');
+  const [accountCurrency, setAccountCurrency] = useState<string>(defaultCurrency);
   const [accountNativeBalance, setAccountNativeBalance] = useState('');
-  const { format } = useCurrency();
+
+  React.useEffect(() => {
+    setAccountCurrency(defaultCurrency);
+  }, [defaultCurrency]);
 
   const customAccounts = cycle.customAccounts || [];
 
@@ -475,7 +492,7 @@ const CustomAccountsManager: React.FC<{
   };
 
   return (
-    <div className="pt-3 border-t border-slate-100 space-y-2 font-sans">
+    <div className="pt-3 border-t border-slate-100 space-y-2.5 font-sans">
       <div className="flex items-center justify-between">
         <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
           Auxiliary Accounts ({customAccounts.length})
@@ -491,38 +508,45 @@ const CustomAccountsManager: React.FC<{
       </div>
 
       {showAddForm && (
-        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-          <input
-            type="text"
-            placeholder="Account Name (e.g., Wise, BKT, Chase)"
-            value={accountName}
-            onChange={(e) => setAccountName(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-900 font-medium focus:outline-none focus:border-emerald-500"
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={accountCurrency}
-              onChange={(e) => setAccountCurrency(e.target.value)}
-              className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-900 font-bold focus:outline-none focus:border-emerald-500"
-            >
-              <option value="USD">USD ($)</option>
-              <option value="EUR">EUR (€)</option>
-              <option value="ALL">ALL (L)</option>
-              <option value="GBP">GBP (£)</option>
-            </select>
+        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+          <Field label="Account name">
             <input
-              type="number"
-              step="any"
-              placeholder="Native Balance"
-              value={accountNativeBalance}
-              onChange={(e) => setAccountNativeBalance(e.target.value)}
-              className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-900 font-mono font-bold focus:outline-none focus:border-emerald-500"
+              type="text"
+              placeholder="e.g., Wise, BKT, Chase"
+              value={accountName}
+              onChange={(e) => setAccountName(e.target.value)}
+              className="w-full min-w-0 bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-sans text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 transition-colors"
             />
+          </Field>
+          <div className="grid grid-cols-2 gap-2.5">
+            <Field label="Currency">
+              <select
+                value={accountCurrency}
+                onChange={(e) => setAccountCurrency(e.target.value)}
+                className="w-full min-w-0 bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:border-emerald-500 transition-colors"
+              >
+                <option value="ALL">ALL (L)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="USD">USD ($)</option>
+                <option value="GBP">GBP (£)</option>
+              </select>
+            </Field>
+            <Field label="Balance">
+              <input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                placeholder="0"
+                value={accountNativeBalance}
+                onChange={(e) => setAccountNativeBalance(e.target.value)}
+                className="w-full min-w-0 bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-mono text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 transition-colors"
+              />
+            </Field>
           </div>
           <button
             type="button"
             onClick={handleAddAccount}
-            className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 cursor-pointer"
+            className="w-full py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 cursor-pointer transition-colors"
           >
             Save Account
           </button>
@@ -592,6 +616,7 @@ const CycleForm: React.FC<CycleFormProps> = ({
   const [values, setValues] = useState<FormValues>(initial);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const { currency } = useCurrency();
 
   const update = (key: keyof FormValues) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setValues((prev) => ({ ...prev, [key]: e.target.value }));
@@ -600,8 +625,8 @@ const CycleForm: React.FC<CycleFormProps> = ({
     e.preventDefault();
     setError(null);
 
-    const stipend = parseFloat(values.stipend);
-    if (!stipend || stipend <= 0) {
+    const stipendInput = parseFloat(values.stipend);
+    if (!stipendInput || stipendInput <= 0) {
       setError('Enter your stipend amount.');
       return;
     }
@@ -623,15 +648,15 @@ const CycleForm: React.FC<CycleFormProps> = ({
       await onSubmit({
         startDate: values.startDate,
         targetEndDate: values.endDate,
-        stipendAmountALL: stipend,
-        startingRaiffeisenBalanceALL: parseFloat(values.startingBalance) || 0,
-        startingCashALL: parseFloat(values.startingCash) || 0,
-        bufferPoolALL: parseFloat(values.extraCash) || 0,
-        travelStashALL: parseFloat(values.travelStash) || 0,
-        savingsALL: parseFloat(values.savings) || 0,
-        investmentsALL: parseFloat(values.investments) || 0,
-        sharingALL: parseFloat(values.sharing) || 0,
-        plannedBigExpensesALL: parseFloat(values.plannedBig) || 0,
+        stipendAmountALL: convertToALL(stipendInput, currency),
+        startingRaiffeisenBalanceALL: convertToALL(parseFloat(values.startingBalance) || 0, currency),
+        startingCashALL: convertToALL(parseFloat(values.startingCash) || 0, currency),
+        bufferPoolALL: convertToALL(parseFloat(values.extraCash) || 0, currency),
+        travelStashALL: convertToALL(parseFloat(values.travelStash) || 0, currency),
+        savingsALL: convertToALL(parseFloat(values.savings) || 0, currency),
+        investmentsALL: convertToALL(parseFloat(values.investments) || 0, currency),
+        sharingALL: convertToALL(parseFloat(values.sharing) || 0, currency),
+        plannedBigExpensesALL: convertToALL(parseFloat(values.plannedBig) || 0, currency),
       });
     } catch (err) {
       console.error('Failed to save budget cycle:', err);
@@ -654,7 +679,7 @@ const CycleForm: React.FC<CycleFormProps> = ({
         </p>
       )}
 
-      <Field label="Stipend (L)">
+      <Field label={`Stipend (${currency})`}>
         <input
           type="number"
           inputMode="decimal"
@@ -686,7 +711,7 @@ const CycleForm: React.FC<CycleFormProps> = ({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <Field label="Bank at start (L)" hint="Raiffeisen balance when cycle starts.">
+        <Field label={`Bank at start (${currency})`} hint="Raiffeisen balance when cycle starts.">
           <input
             type="number"
             inputMode="decimal"
@@ -697,7 +722,7 @@ const CycleForm: React.FC<CycleFormProps> = ({
             className={inputClass}
           />
         </Field>
-        <Field label="Cash at start (L)" hint="Cash in your pocket when cycle starts.">
+        <Field label={`Cash at start (${currency})`} hint="Cash in your pocket when cycle starts.">
           <input
             type="number"
             inputMode="decimal"
@@ -711,7 +736,7 @@ const CycleForm: React.FC<CycleFormProps> = ({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <Field label="Travel / Dream (L)" hint="Held back from Free to spend.">
+        <Field label={`Travel / Dream (${currency})`} hint="Held back from Free to spend.">
           <input
             type="number"
             inputMode="decimal"
@@ -722,7 +747,7 @@ const CycleForm: React.FC<CycleFormProps> = ({
             className={inputClass}
           />
         </Field>
-        <Field label="Savings (L)" hint="Reserve / savings bucket.">
+        <Field label={`Savings (${currency})`} hint="Reserve / savings bucket.">
           <input
             type="number"
             inputMode="decimal"
@@ -736,7 +761,7 @@ const CycleForm: React.FC<CycleFormProps> = ({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <Field label="Investments (L)" hint="Investment bucket balance.">
+        <Field label={`Investments (${currency})`} hint="Investment bucket balance.">
           <input
             type="number"
             inputMode="decimal"
@@ -747,7 +772,7 @@ const CycleForm: React.FC<CycleFormProps> = ({
             className={inputClass}
           />
         </Field>
-        <Field label="Sharing (L)" hint="Shared fronting / reimbursement bucket.">
+        <Field label={`Sharing (${currency})`} hint="Shared fronting / reimbursement bucket.">
           <input
             type="number"
             inputMode="decimal"
@@ -761,7 +786,7 @@ const CycleForm: React.FC<CycleFormProps> = ({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <Field label="Budget Additions" hint="Legacy field. Real extra money belongs in Bank/Cash at start.">
+        <Field label={`Budget Additions (${currency})`} hint="Legacy field. Real extra money belongs in Bank/Cash at start.">
           <input
             type="number"
             inputMode="decimal"
@@ -773,7 +798,7 @@ const CycleForm: React.FC<CycleFormProps> = ({
           />
         </Field>
         <Field
-          label="Planned big expenses (L)"
+          label={`Planned big expenses (${currency})`}
           hint="Rent, utilities, insurance — total for the whole cycle."
         >
           <input
@@ -845,7 +870,7 @@ export const BudgetView: React.FC = () => {
   const { cycle, stats, isLoading } = useBudgetCycle();
   const { openDebts } = useDebts();
   const { expenses } = useExpenses();
-  const { format } = useCurrency();
+  const { currency, format } = useCurrency();
 
   const [formMode, setFormMode] = useState<FormMode | null>(null);
   const [isDebtsOpen, setIsDebtsOpen] = useState(false);
@@ -882,6 +907,11 @@ export const BudgetView: React.FC = () => {
 
   const today = new Date();
 
+  const formatInputFromALL = (amountALL: number): string => {
+    const converted = convertFromALL(amountALL, currency);
+    return String(currency === 'ALL' ? Math.round(converted) : Math.round(converted * 100) / 100);
+  };
+
   const saveCycle = (mode: FormMode) => async (values: Omit<BudgetCycle, 'id'>) => {
     const id = mode === 'edit' && cycle ? cycle.id : crypto.randomUUID();
     await saveBudgetCycle({ id, ...values });
@@ -901,7 +931,7 @@ export const BudgetView: React.FC = () => {
     return (
       <div className="w-full max-w-md mx-auto px-3 sm:px-4 py-4 font-sans">
         <CycleForm
-          key="first"
+          key={`first-${currency}`}
           title="Set up your first cycle"
           submitLabel="Start tracking"
           notice="A cycle runs from one stipend to the next. Track bank, cash, and money buckets separately."
@@ -941,21 +971,21 @@ export const BudgetView: React.FC = () => {
     return (
       <div className="w-full max-w-md mx-auto px-3 sm:px-4 py-4 font-sans">
         <CycleForm
-          key="edit"
+          key={`edit-${currency}`}
           title="Edit cycle"
           submitLabel="Save changes"
           initial={{
-            stipend: String(cycle.stipendAmountALL),
+            stipend: formatInputFromALL(cycle.stipendAmountALL),
             startDate: cycle.startDate,
             endDate: cycle.targetEndDate,
-            startingBalance: String(cycle.startingRaiffeisenBalanceALL),
-            startingCash: String(cycle.startingCashALL ?? 0),
-            extraCash: String(cycle.bufferPoolALL),
-            travelStash: String(cycle.travelStashALL),
-            savings: String(cycle.savingsALL ?? 0),
-            investments: String(cycle.investmentsALL ?? 0),
-            sharing: String(cycle.sharingALL ?? 0),
-            plannedBig: String(cycle.plannedBigExpensesALL ?? 0),
+            startingBalance: formatInputFromALL(cycle.startingRaiffeisenBalanceALL),
+            startingCash: formatInputFromALL(cycle.startingCashALL ?? 0),
+            extraCash: formatInputFromALL(cycle.bufferPoolALL),
+            travelStash: formatInputFromALL(cycle.travelStashALL),
+            savings: formatInputFromALL(cycle.savingsALL ?? 0),
+            investments: formatInputFromALL(cycle.investmentsALL ?? 0),
+            sharing: formatInputFromALL(cycle.sharingALL ?? 0),
+            plannedBig: formatInputFromALL(cycle.plannedBigExpensesALL ?? 0),
           }}
           onSubmit={saveCycle('edit')}
           onCancel={() => setFormMode(null)}
@@ -965,11 +995,11 @@ export const BudgetView: React.FC = () => {
   }
 
   if (formMode === 'next') {
-    const newStash = Math.round(stats.travelStashBalance + stats.projectedSurplus);
+    const newStashALL = stats.travelStashBalance + stats.projectedSurplus;
     return (
       <div className="w-full max-w-md mx-auto px-3 sm:px-4 py-4 font-sans">
         <CycleForm
-          key="next"
+          key={`next-${currency}`}
           title="Start next cycle"
           submitLabel="Start new cycle"
           notice={
@@ -979,17 +1009,17 @@ export const BudgetView: React.FC = () => {
           }
           mustStartAfter={cycle.startDate}
           initial={{
-            stipend: String(cycle.stipendAmountALL),
+            stipend: formatInputFromALL(cycle.stipendAmountALL),
             startDate: toDateInputValue(today),
             endDate: toDateInputValue(addDays(today, 30)),
-            startingBalance: String(Math.round(stats.estimatedBankBalance)),
-            startingCash: String(Math.round(stats.estimatedCashBalance)),
+            startingBalance: formatInputFromALL(stats.estimatedBankBalance),
+            startingCash: formatInputFromALL(stats.estimatedCashBalance),
             extraCash: '0',
-            travelStash: String(newStash),
-            savings: String(Math.round(bucketBalances.savings)),
-            investments: String(Math.round(bucketBalances.investments)),
-            sharing: String(Math.round(bucketBalances.sharing)),
-            plannedBig: String(cycle.plannedBigExpensesALL ?? 0),
+            travelStash: formatInputFromALL(newStashALL),
+            savings: formatInputFromALL(bucketBalances.savings),
+            investments: formatInputFromALL(bucketBalances.investments),
+            sharing: formatInputFromALL(bucketBalances.sharing),
+            plannedBig: formatInputFromALL(cycle.plannedBigExpensesALL ?? 0),
           }}
           onSubmit={saveCycle('next')}
           onCancel={() => setFormMode(null)}
@@ -1080,7 +1110,7 @@ export const BudgetView: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. Key Cycle & Balance Stats (no duplicate Travel tile) */}
+      {/* 2. Key Cycle & Balance Stats */}
       <div className="grid grid-cols-2 gap-2.5">
         <StatTile
           icon={<Wallet className="w-3.5 h-3.5 text-emerald-600" />}
@@ -1118,7 +1148,7 @@ export const BudgetView: React.FC = () => {
         />
       </div>
 
-      {/* 3. Debts & Shared Balances (prioritized above buckets) */}
+      {/* 3. Debts & Shared Balances */}
       <div>
         <DebtsAndSharedCard
           localDebts={openDebts}
@@ -1228,7 +1258,7 @@ export const BudgetView: React.FC = () => {
         </div>
       </div>
 
-      {/* 7. Compact Collapsible Money Buckets (secondary section) */}
+      {/* 7. Compact Collapsible Money Buckets */}
       <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-2.5">
         <div className="flex items-center justify-between">
           <button
