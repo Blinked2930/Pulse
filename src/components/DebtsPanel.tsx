@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from 'convex/react';
+import { useUser } from '@clerk/clerk-react';
 import { api } from '../../convex/_generated/api';
 import {
   X,
@@ -37,6 +38,7 @@ import {
 } from '../db';
 import { useCurrency } from '../hooks/useCurrency';
 import { convertFromALL, formatCurrency } from '../utils/currency';
+import { findSelfMember, type BridgeGroupDetails } from '../utils/divvyBridge';
 import { cn } from '../utils/cn';
 import type { Currency, DebtDirection, DebtRecord, ExpenseRecord, PaymentSource } from '../types';
 
@@ -664,7 +666,25 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const { format } = useCurrency();
+  const { user } = useUser();
   const convexGroups = useQuery((api as any).groups?.getMyGroups || (api as any).groups?.listGroups, {});
+  const allGroupDetails = (useQuery((api as any).groups?.getAllMyGroupDetails, {}) || []) as BridgeGroupDetails[];
+
+  const displayNames = useMemo(
+    () =>
+      [user?.fullName ?? '', user?.firstName ?? '', user?.username ?? '', 'You', 'Me'].filter(
+        Boolean
+      ),
+    [user?.fullName, user?.firstName, user?.username]
+  );
+
+  const groupDetailsById = useMemo(() => {
+    const map = new Map<string, BridgeGroupDetails>();
+    for (const gd of allGroupDetails) {
+      map.set(gd.group._id, gd);
+    }
+    return map;
+  }, [allGroupDetails]);
 
   const groups = useMemo<CounterpartyGroup[]>(() => {
     const map = new Map<string, CounterpartyGroup>();
@@ -722,7 +742,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
     });
   }, [debts, searchQuery]);
 
-  // Handle panel opening and targeted counterparty auto-scrolling
+  // Handle panel opening and targeted counterparty / Divvy group auto-scrolling
   useEffect(() => {
     if (isOpen) {
       if (typeof initialCounterparty === 'string' && initialCounterparty.trim().length > 0) {
@@ -730,7 +750,18 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
         const match = groups.find(
           (g) => g.key === targetStr || g.name.trim().toLowerCase() === targetStr
         );
-        const targetKey = match ? match.key : targetStr;
+        const groupMatch = Array.isArray(convexGroups)
+          ? convexGroups.find(
+              (cg: any) =>
+                String(cg._id).toLowerCase() === targetStr ||
+                (cg.name || '').trim().toLowerCase() === targetStr
+            )
+          : undefined;
+        const targetKey = match
+          ? match.key
+          : groupMatch
+            ? `group:${groupMatch._id}`
+            : targetStr;
         setExpandedKey(targetKey);
         setTimeout(() => {
           cardRefs.current[targetKey]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -999,7 +1030,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
             />
           )}
 
-          {groups.length === 0 ? (
+          {groups.length === 0 && (!Array.isArray(convexGroups) || convexGroups.length === 0) ? (
             <div className="text-center py-10 px-4 rounded-2xl bg-slate-50/50 border border-slate-200/80 border-dashed space-y-1.5">
               <Sparkles className="w-6 h-6 text-indigo-400 mx-auto" />
               <p className="text-xs font-bold text-slate-700">All even!</p>
@@ -1182,11 +1213,13 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
               })}
 
               {Array.isArray(convexGroups) && convexGroups.length > 0 && (
-                <div className="pt-2 border-t border-slate-200/80 space-y-1.5">
+                <div className={cn('space-y-2', groups.length > 0 && 'pt-2 border-t border-slate-200/80')}>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                     Shared Trip & Group Balances (Divvy)
                   </p>
                   {convexGroups.map((cg: any) => {
+                    const groupKey = `group:${cg._id}`;
+                    const isGroupExpanded = expandedKey === groupKey;
                     const grpCurrency = (cg.currency || 'ALL').toUpperCase() as Currency;
                     const netALL = cg.myNetBalanceALL ?? cg.netBalanceALL ?? cg.netBalance ?? 0;
                     const netGroup =
@@ -1194,44 +1227,240 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                         ? cg.myNetBalanceGroup
                         : convertFromALL(netALL, grpCurrency);
 
+                    const details = groupDetailsById.get(cg._id);
+                    const selfMember = details
+                      ? findSelfMember(details.members, user?.id ?? null, displayNames)
+                      : null;
+                    const memberNameById = new Map<string, string>(
+                      (details?.members ?? []).map((m) => [m._id, m.name])
+                    );
+
+                    const recentGroupFeed = details
+                      ? [
+                          ...details.expenses.map((exp) => ({
+                            id: `exp-${exp._id}`,
+                            kind: 'expense' as const,
+                            timestamp: exp.timestamp,
+                            data: exp,
+                          })),
+                          ...details.settlements.map((set) => ({
+                            id: `set-${set._id}`,
+                            kind: 'settlement' as const,
+                            timestamp: set.timestamp,
+                            data: set,
+                          })),
+                        ]
+                          .sort((a, b) => b.timestamp - a.timestamp)
+                          .slice(0, 15)
+                      : [];
+
                     return (
                       <div
                         key={cg._id}
-                        className="p-2.5 rounded-xl border border-slate-200/80 bg-white shadow-2xs flex items-center justify-between"
+                        ref={(el) => {
+                          cardRefs.current[groupKey] = el;
+                        }}
+                        className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden shadow-2xs"
                       >
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200/60 flex items-center justify-center text-xs font-bold">
-                            👥
+                        <button
+                          type="button"
+                          onClick={() => setExpandedKey(isGroupExpanded ? null : groupKey)}
+                          className="w-full p-3 flex items-center justify-between text-left cursor-pointer hover:bg-slate-50/60 transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200/60 flex items-center justify-center text-xs font-bold shrink-0">
+                              👥
+                            </div>
+                            <div className="min-w-0">
+                              <h4 className="font-bold text-slate-900 text-xs truncate">{cg.name}</h4>
+                              <p className="text-[10px] text-slate-400 font-mono">
+                                {cg.memberCount ?? details?.members.length ?? 0} members · {grpCurrency}
+                                {recentGroupFeed.length > 0 && ` · ${recentGroupFeed.length} recent`}
+                              </p>
+                            </div>
                           </div>
-                          <div>
-                            <h4 className="font-bold text-slate-900 text-xs">{cg.name}</h4>
-                            <p className="text-[9px] text-slate-400 font-mono">
-                              ID: {cg.inviteCode || cg._id.slice(-6).toUpperCase()} · {grpCurrency}
-                            </p>
-                          </div>
-                        </div>
 
-                        <div className="text-right">
-                          <p
-                            className={cn(
-                              'text-xs font-mono font-bold',
-                              netGroup > 0
-                                ? 'text-emerald-600'
-                                : netGroup < 0
-                                  ? 'text-rose-600'
-                                  : 'text-slate-400'
-                            )}
-                          >
-                            {netGroup === 0
-                              ? 'Settled'
-                              : `${netGroup > 0 ? '+' : '−'}${formatCurrency(Math.abs(netGroup), grpCurrency)}`}
-                          </p>
-                          {grpCurrency !== 'ALL' && netALL !== 0 && (
-                            <p className="text-[9px] font-mono text-slate-400">
-                              ≈ {format(Math.abs(netALL))}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="text-right">
+                              <p
+                                className={cn(
+                                  'text-xs font-mono font-bold',
+                                  netGroup > 0
+                                    ? 'text-emerald-600'
+                                    : netGroup < 0
+                                      ? 'text-rose-600'
+                                      : 'text-slate-400'
+                                )}
+                              >
+                                {netGroup === 0
+                                  ? 'Settled'
+                                  : `${netGroup > 0 ? '+' : '−'}${formatCurrency(Math.abs(netGroup), grpCurrency)}`}
+                              </p>
+                              {grpCurrency !== 'ALL' && netALL !== 0 && (
+                                <p className="text-[9px] font-mono text-slate-400">
+                                  ≈ {format(Math.abs(netALL))}
+                                </p>
+                              )}
+                            </div>
+                            <ChevronDown
+                              className={cn(
+                                'w-3.5 h-3.5 text-slate-400 transition-transform duration-200',
+                                isGroupExpanded && 'rotate-180'
+                              )}
+                            />
+                          </div>
+                        </button>
+
+                        {isGroupExpanded && (
+                          <div className="px-3 pb-3 pt-1.5 space-y-1.5 border-t border-slate-100 bg-slate-50/40">
+                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-0.5">
+                              Recent Group Transactions
                             </p>
-                          )}
-                        </div>
+                            {recentGroupFeed.length === 0 ? (
+                              <p className="text-[11px] text-slate-400 italic py-2">
+                                {details ? 'No transactions in this group yet.' : 'Loading group transactions…'}
+                              </p>
+                            ) : (
+                              <div className="space-y-1.5">
+                                {recentGroupFeed.map((item) => {
+                                  if (item.kind === 'settlement') {
+                                    const set = item.data;
+                                    const fromName = memberNameById.get(set.fromMemberId) ?? 'Someone';
+                                    const toName = memberNameById.get(set.toMemberId) ?? 'Someone';
+                                    const youSent = selfMember && set.fromMemberId === selfMember._id;
+                                    const youRec = selfMember && set.toMemberId === selfMember._id;
+                                    const nativeAmt = set.amount ?? set.amountALL;
+                                    const setCur = (set.currency || grpCurrency) as Currency;
+
+                                    return (
+                                      <div
+                                        key={item.id}
+                                        className="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 flex items-center justify-between gap-2.5"
+                                      >
+                                        <div className="min-w-0">
+                                          <div className="flex items-center gap-1.5">
+                                            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/60 flex items-center gap-1">
+                                              <ArrowRightLeft className="w-2.5 h-2.5" />
+                                              Settlement
+                                            </span>
+                                          </div>
+                                          <p className="text-xs text-slate-700 font-medium mt-1 truncate">
+                                            {fromName} paid {toName}
+                                          </p>
+                                          <p className="text-[10px] text-slate-400 mt-0.5">
+                                            {formatDebtDate(new Date(set.timestamp).toISOString())}
+                                            {set.paidWith && ` · ${set.paidWith}`}
+                                          </p>
+                                        </div>
+                                        <div className="text-right shrink-0">
+                                          <p
+                                            className={cn(
+                                              'text-xs font-mono font-bold',
+                                              youRec ? 'text-emerald-600' : youSent ? 'text-rose-600' : 'text-slate-700'
+                                            )}
+                                          >
+                                            {formatCurrency(nativeAmt, setCur)}
+                                          </p>
+                                          {setCur !== 'ALL' && (
+                                            <p className="text-[9px] font-mono text-slate-400">
+                                              ≈ {format(set.amountALL)}
+                                            </p>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  }
+
+                                  const exp = item.data;
+                                  const expCur = (exp.currency || grpCurrency) as Currency;
+                                  const payers = Array.isArray(exp.payers) && exp.payers.length > 0 ? exp.payers : null;
+                                  const myPaidALL = payers
+                                    ? payers
+                                        .filter((p) => selfMember && p.memberId === selfMember._id)
+                                        .reduce((s, p) => s + p.amountALL, 0)
+                                    : selfMember && exp.paidByMemberId === selfMember._id
+                                      ? exp.amountInALL
+                                      : 0;
+                                  const mySplit = selfMember
+                                    ? exp.splits.find((s) => s.memberId === selfMember._id)
+                                    : undefined;
+                                  const myShareALL = mySplit ? mySplit.amountALL : 0;
+                                  const netEffectALL = myPaidALL - myShareALL;
+                                  const payerSummary = payers && payers.length > 1
+                                    ? payers
+                                        .filter((p) => p.amountALL > 0)
+                                        .map((p) => memberNameById.get(p.memberId) ?? 'Someone')
+                                        .join(' & ')
+                                    : memberNameById.get(exp.paidByMemberId) ?? 'Someone';
+
+                                  return (
+                                    <div
+                                      key={item.id}
+                                      className="p-2.5 rounded-xl border border-slate-200/80 bg-white shadow-2xs flex items-center justify-between gap-2.5"
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                          <span
+                                            className={cn(
+                                              'text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md flex items-center gap-1',
+                                              netEffectALL > 0.5
+                                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
+                                                : netEffectALL < -0.5
+                                                  ? 'bg-rose-50 text-rose-700 border border-rose-200/60'
+                                                  : 'bg-slate-100 text-slate-600'
+                                            )}
+                                          >
+                                            {netEffectALL > 0.5 ? (
+                                              <>
+                                                <ArrowUpRight className="w-2.5 h-2.5 text-emerald-600" />
+                                                You lent
+                                              </>
+                                            ) : netEffectALL < -0.5 ? (
+                                              <>
+                                                <ArrowDownLeft className="w-2.5 h-2.5 text-rose-600" />
+                                                Your share
+                                              </>
+                                            ) : (
+                                              'Even'
+                                            )}
+                                          </span>
+                                          {exp.category && (
+                                            <span className="text-[9px] text-slate-400 font-semibold">
+                                              {exp.category}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <p className="text-xs text-slate-800 font-semibold mt-1 truncate">
+                                          {exp.title}
+                                        </p>
+                                        <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+                                          Paid by {payerSummary} · {formatDebtDate(new Date(exp.timestamp).toISOString())}
+                                        </p>
+                                      </div>
+
+                                      <div className="text-right shrink-0">
+                                        <p className="text-xs font-mono font-bold text-slate-900">
+                                          {formatCurrency(exp.amount, expCur)}
+                                        </p>
+                                        {Math.abs(netEffectALL) > 0.5 && (
+                                          <p
+                                            className={cn(
+                                              'text-[9px] font-mono font-bold',
+                                              netEffectALL > 0 ? 'text-emerald-600' : 'text-rose-600'
+                                            )}
+                                          >
+                                            {netEffectALL > 0 ? '+' : '−'}
+                                            {format(Math.abs(netEffectALL))}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}

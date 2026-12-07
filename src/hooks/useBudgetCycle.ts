@@ -8,7 +8,7 @@ import { getCurrentBudgetCycle } from '../db';
 import { useExpenses } from './useExpenses';
 import { useTransfers } from './useTransfers';
 import { useDebts } from './useDebts';
-import { computeBudgetStats, snapshotFromGroups } from '../utils/budget';
+import { computeBudgetStats, parseLocalDate, snapshotFromGroups } from '../utils/budget';
 import { buildCycleRollup, type BridgeGroupDetails } from '../utils/divvyBridge';
 
 export function useBudgetCycle() {
@@ -40,7 +40,7 @@ export function useBudgetCycle() {
 
     const divvyRollup = useMemo(() => {
         if (!cycle) return null;
-        const cycleStartMs = new Date(cycle.startDate).getTime();
+        const cycleStartMs = parseLocalDate(cycle.startDate).getTime();
         const displayNames = [
             user?.fullName ?? '',
             user?.firstName ?? '',
@@ -83,6 +83,9 @@ export function useBudgetCycle() {
             regularBudgetSpendALL: divvyRollup.totalMyRegularBudgetShareALL,
             bigExpenseSpendALL: divvyRollup.totalMyBigExpenseShareALL,
             travelSpendALL: divvyRollup.totalMyTravelShareALL,
+            savingsSpendALL: divvyRollup.totalMySavingsShareALL,
+            investmentsSpendALL: divvyRollup.totalMyInvestmentsShareALL,
+            sharingSpendALL: divvyRollup.totalMySharingShareALL,
             virtualExpenses: divvyRollup.virtualExpenses,
             rollup: divvyRollup,
         };

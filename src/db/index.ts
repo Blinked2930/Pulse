@@ -9,6 +9,7 @@ import type {
   DebtRecord,
   ExpenseRecord,
   FoodType,
+  FundingBucket,
   PaymentSource,
   TransferDirection,
   TransferRecord,
@@ -63,6 +64,7 @@ export interface RemoteExpense {
   itemName?: string;
   estimatedMeals?: number;
   paidWith?: string;
+  fundingBucket?: FundingBucket;
   budgetAmountALL?: number;
   debtId?: string;
   debtRelated?: boolean;
@@ -85,6 +87,9 @@ export interface RemoteBudgetCycle {
   startingCashALL?: number;
   bufferPoolALL: number;
   travelStashALL: number;
+  savingsALL?: number;
+  investmentsALL?: number;
+  sharingALL?: number;
   plannedBigExpensesALL?: number;
   customAccounts?: CustomAccount[];
   updatedAt?: string;
@@ -270,6 +275,7 @@ export async function applyRemoteExpenses(remote: RemoteExpense[]): Promise<void
         itemName: r.itemName,
         estimatedMeals: r.estimatedMeals,
         paidWith: r.paidWith as PaymentSource | undefined,
+        fundingBucket: r.fundingBucket,
         budgetAmountALL: r.budgetAmountALL,
         debtId: r.debtId,
         debtRelated: r.debtRelated,
@@ -871,6 +877,9 @@ export async function applyRemoteBudgetCycles(remote: RemoteBudgetCycle[]): Prom
         startingCashALL: r.startingCashALL,
         bufferPoolALL: r.bufferPoolALL,
         travelStashALL: r.travelStashALL,
+        savingsALL: r.savingsALL,
+        investmentsALL: r.investmentsALL,
+        sharingALL: r.sharingALL,
         plannedBigExpensesALL: r.plannedBigExpensesALL,
         customAccounts: r.customAccounts,
         updatedAt: remoteUpdatedAt,

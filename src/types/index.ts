@@ -11,6 +11,9 @@ export type Category =
   | 'Health & Wellness'
   | 'Social & Fun'
   | 'Travel'
+  | 'Savings'
+  | 'Investments'
+  | 'Sharing'
   | 'Other';
 
 export type FundingBucket = 'travel' | 'savings' | 'investments' | 'sharing';
@@ -198,7 +201,7 @@ export const DEFAULT_EXCHANGE_RATES: ExchangeRates = {
   JPY: 0.62,
 };
 
-export const CATEGORIES: Category[] = [
+export const DAILY_CATEGORIES: Category[] = [
   'Groceries',
   'Eating Out',
   'Housing & Bills',
@@ -207,8 +210,19 @@ export const CATEGORIES: Category[] = [
   'Personal',
   'Health & Wellness',
   'Social & Fun',
-  'Travel',
   'Other',
+];
+
+export const STASH_CATEGORIES: Category[] = [
+  'Travel',
+  'Savings',
+  'Investments',
+  'Sharing',
+];
+
+export const CATEGORIES: Category[] = [
+  ...DAILY_CATEGORIES,
+  ...STASH_CATEGORIES,
 ];
 
 export const VENDORS: VendorType[] = [

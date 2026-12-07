@@ -32,10 +32,13 @@ import {
   ChevronsUpDown,
   UserCheck,
   ChevronDown,
+  PiggyBank,
+  TrendingUp,
 } from 'lucide-react';
 import {
   type Category,
-  CATEGORIES,
+  DAILY_CATEGORIES,
+  STASH_CATEGORIES,
   type PaymentSource,
   type TransferDirection,
   type DebtDirection,
@@ -59,7 +62,7 @@ import { useBudgetCycle } from '../hooks/useBudgetCycle';
 import { useCurrency } from '../hooks/useCurrency';
 import { convertToALL, convertFromALL, formatCurrency, evaluateAmountExpression } from '../utils/currency';
 import { dateToNoonISO, toDateInputValue } from '../utils/budget';
-import { CATEGORY_CONFIG, normalizeCategory } from '../utils/categoryConfig';
+import { CATEGORY_CONFIG, categoryToFundingBucket, isStashCategory, normalizeCategory } from '../utils/categoryConfig';
 import { cn } from '../utils/cn';
 
 type EntryMode = 'expense' | 'withdraw' | 'lend' | 'settle';
@@ -81,45 +84,69 @@ const MODES: { id: EntryMode; label: string; icon: React.ReactNode }[] = [
 ];
 
 const CATEGORY_ICONS: Record<Category, React.ReactNode> = {
-  Groceries: <ShoppingCart className="w-4 h-4 text-slate-600" />,
-  'Eating Out': <Utensils className="w-4 h-4 text-slate-600" />,
-  'Housing & Bills': <Home className="w-4 h-4 text-slate-600" />,
-  Transport: <Bus className="w-4 h-4 text-slate-600" />,
-  Shopping: <ShoppingBag className="w-4 h-4 text-slate-600" />,
-  Personal: <Sparkles className="w-4 h-4 text-slate-600" />,
-  'Health & Wellness': <HeartPulse className="w-4 h-4 text-slate-600" />,
-  'Social & Fun': <PartyPopper className="w-4 h-4 text-slate-600" />,
-  Travel: <Plane className="w-4 h-4 text-slate-600" />,
-  Other: <MoreHorizontal className="w-4 h-4 text-slate-600" />,
+  Groceries: <ShoppingCart className="w-3.5 h-3.5 shrink-0" />,
+  'Eating Out': <Utensils className="w-3.5 h-3.5 shrink-0" />,
+  'Housing & Bills': <Home className="w-3.5 h-3.5 shrink-0" />,
+  Transport: <Bus className="w-3.5 h-3.5 shrink-0" />,
+  Shopping: <ShoppingBag className="w-3.5 h-3.5 shrink-0" />,
+  Personal: <Sparkles className="w-3.5 h-3.5 shrink-0" />,
+  'Health & Wellness': <HeartPulse className="w-3.5 h-3.5 shrink-0" />,
+  'Social & Fun': <PartyPopper className="w-3.5 h-3.5 shrink-0" />,
+  Travel: <Plane className="w-3.5 h-3.5 shrink-0" />,
+  Savings: <PiggyBank className="w-3.5 h-3.5 shrink-0" />,
+  Investments: <TrendingUp className="w-3.5 h-3.5 shrink-0" />,
+  Sharing: <Users className="w-3.5 h-3.5 shrink-0" />,
+  Other: <MoreHorizontal className="w-3.5 h-3.5 shrink-0" />,
+};
+
+const SHORT_CATEGORY_LABELS: Partial<Record<Category, string>> = {
+  'Housing & Bills': 'Housing',
+  'Health & Wellness': 'Health',
+  'Social & Fun': 'Social',
 };
 
 interface Suggestion {
   name: string;
   count: number;
+  latestMs: number;
   latest: ExpenseRecord;
 }
+
+const RECENT_SUGGESTION_WINDOW = 20;
 
 function buildSuggestions(
   expenses: ExpenseRecord[],
   category: Category,
   query: string
 ): Suggestion[] {
+  const recentForCategory = expenses
+    .filter((e) => {
+      if (e.deleted || !e.itemName || !e.itemName.trim()) return false;
+      const normalized = normalizeCategory(e.category, {
+        vendorType: e.vendorType,
+        foodType: e.foodType,
+      });
+      return normalized === category;
+    })
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .slice(0, RECENT_SUGGESTION_WINDOW);
+
   const byName = new Map<string, Suggestion>();
 
-  for (const e of expenses) {
-    const normalized = normalizeCategory(e.category, {
-      vendorType: e.vendorType,
-      foodType: e.foodType,
-    });
-    if (normalized !== category || !e.itemName) continue;
-    const name = e.itemName.trim();
+  for (const e of recentForCategory) {
+    const name = (e.itemName ?? '').trim();
     if (!name) continue;
+    const tsMs = new Date(e.timestamp).getTime();
     const key = name.toLowerCase();
     const existing = byName.get(key);
     if (existing) {
       existing.count += 1;
+      if (tsMs > existing.latestMs) {
+        existing.latestMs = tsMs;
+        existing.latest = e;
+      }
     } else {
-      byName.set(key, { name, count: 1, latest: e });
+      byName.set(key, { name, count: 1, latestMs: tsMs, latest: e });
     }
   }
 
@@ -129,7 +156,7 @@ function buildSuggestions(
       const lower = s.name.toLowerCase();
       return q ? lower.includes(q) && lower !== q : true;
     })
-    .sort((a, b) => b.count - a.count)
+    .sort((a, b) => (b.count !== a.count ? b.count - a.count : b.latestMs - a.latestMs))
     .slice(0, 6);
 }
 
@@ -421,6 +448,9 @@ export const QuickEntryView: React.FC = () => {
 
   const handleCategoryChange = (next: Category) => {
     setCategory(next);
+    const mappedBucket = categoryToFundingBucket(next);
+    setFundingBucket(mappedBucket);
+    setShowOtherBuckets(false);
   };
 
   const handleItemNameChange = (val: string) => {
@@ -456,6 +486,7 @@ export const QuickEntryView: React.FC = () => {
 
   const handleResetForm = () => {
     setAmountStr('');
+    setCategory('Groceries');
     setItemName('');
     setShareAmountStr('');
     setFundingBucket(undefined);
@@ -678,20 +709,23 @@ export const QuickEntryView: React.FC = () => {
           ? Math.max(0, parsedAmount - friendShareAmount)
           : parsedAmount;
 
+        const effectiveBucket = fundingBucket ?? categoryToFundingBucket(category);
+        const isStash = Boolean(effectiveBucket) || isStashCategory(category);
+
         const baseData = {
           amount: parsedAmount,
           currency: defaultAppCurrency,
           category,
           itemName: itemName.trim() || undefined,
-          fundingBucket,
+          fundingBucket: effectiveBucket,
         };
 
         if (editingId) {
           const updates: Partial<Omit<ExpenseRecord, 'id'>> = {
             ...baseData,
             paidWith: payMethod === 'SomeoneElse' ? undefined : (payMethod as PaymentSource),
-            walletNeutral: payMethod === 'SomeoneElse' || Boolean(fundingBucket),
-            budgetAmountALL: fundingBucket
+            walletNeutral: payMethod === 'SomeoneElse',
+            budgetAmountALL: isStash
               ? 0
               : isSplitWithFriend && friendShareAmount > 0
                 ? myShareALL
@@ -757,8 +791,8 @@ export const QuickEntryView: React.FC = () => {
             const newExpense = await addExpense({
               ...baseData,
               paidWith: payMethod as PaymentSource,
-              budgetAmountALL: fundingBucket ? 0 : myShareALL,
-              walletNeutral: Boolean(fundingBucket),
+              budgetAmountALL: isStash ? 0 : myShareALL,
+              walletNeutral: false,
               debtId: debt.id,
               isDebtOrigin: true,
               timestamp,
@@ -787,8 +821,8 @@ export const QuickEntryView: React.FC = () => {
             await addExpense({
               ...baseData,
               paidWith: payMethod as PaymentSource,
-              budgetAmountALL: fundingBucket ? 0 : undefined,
-              walletNeutral: Boolean(fundingBucket),
+              budgetAmountALL: isStash ? 0 : undefined,
+              walletNeutral: false,
               timestamp,
             });
             const latencyMs = Math.round(performance.now() - startTime);
@@ -937,7 +971,11 @@ export const QuickEntryView: React.FC = () => {
           </div>
         )}
 
-        <div className="text-center py-1">
+        <div>
+          <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-1">
+            Amount
+          </span>
+          <div className="text-center py-1">
           <div className="inline-flex items-center justify-center gap-2 max-w-full">
             <input
               ref={inputRef}
@@ -1018,63 +1056,116 @@ export const QuickEntryView: React.FC = () => {
             )}
           </div>
         </div>
+        </div>
 
         {!editingId && (
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-100 border border-slate-200">
-            {MODES.map((m) => {
-              const active = mode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => handleModeChange(m.id)}
-                  className={cn(
-                    'flex flex-col items-center gap-0.5 py-2 rounded-xl text-[10px] font-bold transition-colors cursor-pointer',
-                    active
-                      ? 'bg-white text-emerald-600 shadow-xs'
-                      : 'text-slate-400 hover:text-slate-600'
-                  )}
-                >
-                  {m.icon}
-                  <span>{m.label}</span>
-                </button>
-              );
-            })}
+          <div>
+            <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-2">
+              Entry Type
+            </span>
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-100 border border-slate-200">
+              {MODES.map((m) => {
+                const active = mode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => handleModeChange(m.id)}
+                    className={cn(
+                      'flex flex-col items-center gap-0.5 py-2 rounded-xl text-[10px] font-bold transition-colors cursor-pointer',
+                      active
+                        ? 'bg-white text-emerald-600 shadow-xs'
+                        : 'text-slate-400 hover:text-slate-600'
+                    )}
+                  >
+                    {m.icon}
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
         {mode === 'expense' && (
           <>
-            <div>
-              <div className="flex items-center justify-between mb-2 px-1">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Category
-                </span>
+            <div className="space-y-2.5">
+              <div>
+                <div className="flex items-center justify-between mb-2 px-1">
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    Category
+                  </span>
+                  <span className="text-[10px] font-semibold text-slate-400">
+                    Daily Budget
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {DAILY_CATEGORIES.map((cat) => {
+                    const selected = category === cat;
+                    const displayLabel = SHORT_CATEGORY_LABELS[cat] ?? cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => handleCategoryChange(cat)}
+                        className={cn(
+                          'flex items-center gap-1.5 py-2 px-2.5 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer min-w-0',
+                          selected
+                            ? 'bg-emerald-50 border-emerald-500 text-emerald-700 font-bold shadow-xs'
+                            : 'bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100'
+                        )}
+                      >
+                        <span className={cn('shrink-0', selected ? 'text-emerald-600' : 'text-slate-400')}>
+                          {CATEGORY_ICONS[cat]}
+                        </span>
+                        <span className="truncate">{displayLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="grid grid-cols-5 gap-1.5">
-                {CATEGORIES.map((cat) => {
-                  const selected = category === cat;
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => handleCategoryChange(cat)}
-                      className={cn(
-                        'flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[9.5px] leading-tight font-bold transition-all cursor-pointer text-center min-w-0 min-h-[54px]',
-                        selected
-                          ? 'bg-emerald-50 border-emerald-500 text-emerald-700 shadow-xs'
-                          : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
-                      )}
-                    >
-                      <span className="shrink-0">{CATEGORY_ICONS[cat]}</span>
-                      <span className="line-clamp-2 max-w-full">{cat}</span>
-                    </button>
-                  );
-                })}
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5 px-1">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Stash Categories
+                  </span>
+                  <span className="text-[10px] text-slate-400">
+                    Pulls from stash
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {STASH_CATEGORIES.map((cat) => {
+                    const selected = category === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => handleCategoryChange(cat)}
+                        className={cn(
+                          'flex items-center gap-1.5 py-2 px-2.5 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer min-w-0',
+                          selected
+                            ? 'bg-emerald-50 border-emerald-500 text-emerald-800 font-bold shadow-xs'
+                            : 'bg-slate-50/70 border-slate-200/90 text-slate-600 hover:bg-slate-100'
+                        )}
+                      >
+                        <span className={cn('shrink-0', selected ? 'text-emerald-600' : 'text-slate-400')}>
+                          {CATEGORY_ICONS[cat]}
+                        </span>
+                        <span className="truncate">{cat}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
             <div>
+              <div className="flex items-center justify-between mb-2 px-1">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Details
+                </span>
+              </div>
               <input
                 type="text"
                 value={itemName}
@@ -1107,53 +1198,58 @@ export const QuickEntryView: React.FC = () => {
               )}
             </div>
 
-            <div className="flex justify-center">
-              <div className="inline-flex p-1 rounded-2xl bg-slate-100 border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setPayMethod('Cash')}
-                  className={cn(
-                    'flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
-                    payMethod === 'Cash'
-                      ? 'bg-white text-teal-700 shadow-xs font-bold'
-                      : 'text-slate-400 hover:text-slate-600'
-                  )}
-                >
-                  <Banknote className="w-3.5 h-3.5" />
-                  Cash
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPayMethod('Card')}
-                  className={cn(
-                    'flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
-                    payMethod === 'Card'
-                      ? 'bg-white text-rose-700 shadow-xs font-bold'
-                      : 'text-slate-400 hover:text-slate-600'
-                  )}
-                >
-                  <CreditCard className="w-3.5 h-3.5" />
-                  Bank
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPayMethod('SomeoneElse')}
-                  className={cn(
-                    'flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
-                    payMethod === 'SomeoneElse'
-                      ? 'bg-white text-indigo-700 shadow-xs font-bold'
-                      : 'text-slate-400 hover:text-slate-600'
-                  )}
-                >
-                  <Handshake className="w-3.5 h-3.5" />
-                  Someone Else
-                </button>
+            <div>
+              <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-2">
+                Paid With
+              </span>
+              <div className="flex justify-center">
+                <div className="inline-flex w-full p-1 rounded-2xl bg-slate-100 border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setPayMethod('Cash')}
+                    className={cn(
+                      'flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
+                      payMethod === 'Cash'
+                        ? 'bg-white text-teal-700 shadow-xs font-bold'
+                        : 'text-slate-400 hover:text-slate-600'
+                    )}
+                  >
+                    <Banknote className="w-3.5 h-3.5" />
+                    Cash
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPayMethod('Card')}
+                    className={cn(
+                      'flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
+                      payMethod === 'Card'
+                        ? 'bg-white text-rose-700 shadow-xs font-bold'
+                        : 'text-slate-400 hover:text-slate-600'
+                    )}
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    Bank
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPayMethod('SomeoneElse')}
+                    className={cn(
+                      'flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
+                      payMethod === 'SomeoneElse'
+                        ? 'bg-white text-emerald-700 shadow-xs font-bold'
+                        : 'text-slate-400 hover:text-slate-600'
+                    )}
+                  >
+                    <Handshake className="w-3.5 h-3.5" />
+                    Someone Else
+                  </button>
+                </div>
               </div>
             </div>
 
             {(payMethod === 'Cash' || payMethod === 'Card') && (
               <div className="space-y-2">
-                <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">
+                <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1">
                   Money Bucket
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1162,11 +1258,14 @@ export const QuickEntryView: React.FC = () => {
                     onClick={() => {
                       setFundingBucket(undefined);
                       setShowOtherBuckets(false);
+                      if (isStashCategory(category)) {
+                        setCategory('Other');
+                      }
                     }}
                     className={cn(
                       'py-2 px-3 rounded-xl border text-xs font-bold text-center cursor-pointer transition-all',
                       !fundingBucket && !showOtherBuckets
-                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                        ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
                         : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                     )}
                   >
@@ -1178,12 +1277,12 @@ export const QuickEntryView: React.FC = () => {
                     className={cn(
                       'py-2 px-3 rounded-xl border text-xs font-bold text-center cursor-pointer transition-all flex items-center justify-center gap-1',
                       fundingBucket || showOtherBuckets
-                        ? 'bg-indigo-50 border-indigo-400 text-indigo-800'
+                        ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
                         : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                     )}
                   >
                     <span className="truncate">
-                      {selectedBucketLabel ? `Other: ${selectedBucketLabel}` : 'Other'}
+                      {selectedBucketLabel ? `Stash: ${selectedBucketLabel}` : 'Stash Bucket'}
                     </span>
                     <ChevronDown
                       className={cn(
@@ -1204,7 +1303,7 @@ export const QuickEntryView: React.FC = () => {
                         className={cn(
                           'py-2 px-2.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all',
                           fundingBucket === b.id
-                            ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                            ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
                             : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                         )}
                       >
@@ -1217,21 +1316,24 @@ export const QuickEntryView: React.FC = () => {
             )}
 
             {(payMethod === 'Cash' || payMethod === 'Card') && (
-              <div className="pt-1">
+              <div>
+                <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-2">
+                  Split
+                </span>
                 {!isSplitWithFriend ? (
                   <button
                     type="button"
                     onClick={() => setIsSplitWithFriend(true)}
-                    className="w-full py-2.5 px-3 rounded-2xl bg-indigo-50/80 hover:bg-indigo-100/80 border border-indigo-200/80 text-indigo-700 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
+                    className="w-full py-2.5 px-3 rounded-2xl bg-emerald-50/80 hover:bg-emerald-100/80 border border-emerald-200 text-emerald-700 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
                   >
-                    <Users className="w-4 h-4 text-indigo-600" />
+                    <Users className="w-4 h-4 text-emerald-600" />
                     <span>Split portion with a friend</span>
                   </button>
                 ) : (
-                  <div className="p-4 rounded-3xl bg-indigo-50/50 border border-indigo-200/80 space-y-3.5 animate-in fade-in">
-                    <div className="flex items-center justify-between pb-1 border-b border-indigo-100">
-                      <span className="text-xs font-bold text-indigo-900 uppercase tracking-wider flex items-center gap-1.5">
-                        <Users className="w-4 h-4 text-indigo-600" />
+                  <div className="p-4 rounded-3xl bg-emerald-50/40 border border-emerald-200/80 space-y-3.5 animate-in fade-in">
+                    <div className="flex items-center justify-between pb-1 border-b border-emerald-100">
+                      <span className="text-xs font-bold text-emerald-900 uppercase tracking-wider flex items-center gap-1.5">
+                        <Users className="w-4 h-4 text-emerald-600" />
                         Partial Expense Sharing
                       </span>
                       <button
@@ -1242,7 +1344,7 @@ export const QuickEntryView: React.FC = () => {
                           setFriendShareStr('');
                           setSplitSyncGroupId('');
                         }}
-                        className="text-xs text-indigo-600 hover:text-indigo-800 font-bold cursor-pointer flex items-center gap-0.5"
+                        className="text-xs text-emerald-700 hover:text-emerald-900 font-bold cursor-pointer flex items-center gap-0.5"
                       >
                         <X className="w-3.5 h-3.5" />
                         Remove Split
@@ -1479,7 +1581,10 @@ export const QuickEntryView: React.FC = () => {
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 px-1 pt-1">
+            <div className="flex items-center justify-between gap-2 px-1 pt-1">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                Date
+              </span>
               <div className="flex items-center gap-2">
                 {dateOverride && (
                   <button
@@ -1608,33 +1713,38 @@ export const QuickEntryView: React.FC = () => {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setLendDirection('OwedToMe')}
-                className={cn(
-                  'flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer',
-                  lendDirection === 'OwedToMe'
-                    ? 'bg-indigo-50 border-indigo-500 text-indigo-700 shadow-xs'
-                    : 'bg-white border-slate-200 text-slate-500'
-                )}
-              >
-                <ArrowUpRight className="w-3.5 h-3.5 text-indigo-600" />
-                I lent money
-              </button>
-              <button
-                type="button"
-                onClick={() => setLendDirection('iOwe')}
-                className={cn(
-                  'flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer',
-                  lendDirection === 'iOwe'
-                    ? 'bg-rose-50 border-rose-500 text-rose-700 shadow-xs'
-                    : 'bg-white border-slate-200 text-slate-500'
-                )}
-              >
-                <ArrowDownLeft className="w-3.5 h-3.5 text-rose-600" />
-                They lent me
-              </button>
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                Loan Direction
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLendDirection('OwedToMe')}
+                  className={cn(
+                    'flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer',
+                    lendDirection === 'OwedToMe'
+                      ? 'bg-indigo-50 border-indigo-500 text-indigo-700 shadow-xs'
+                      : 'bg-white border-slate-200 text-slate-500'
+                  )}
+                >
+                  <ArrowUpRight className="w-3.5 h-3.5 text-indigo-600" />
+                  I lent money
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLendDirection('iOwe')}
+                  className={cn(
+                    'flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer',
+                    lendDirection === 'iOwe'
+                      ? 'bg-rose-50 border-rose-500 text-rose-700 shadow-xs'
+                      : 'bg-white border-slate-200 text-slate-500'
+                  )}
+                >
+                  <ArrowDownLeft className="w-3.5 h-3.5 text-rose-600" />
+                  They lent me
+                </button>
+              </div>
             </div>
 
             <div>

@@ -1,5 +1,5 @@
 // src/components/BudgetView.tsx
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   CalendarDays,
   Landmark,
@@ -883,26 +883,6 @@ export const BudgetView: React.FC = () => {
   const [isAuditOpen, setIsAuditOpen] = useState(false);
   const [infoModal, setInfoModal] = useState<{ title: string; description: string } | null>(null);
 
-  const cycleBucketDeltas = useMemo(() => {
-    const deltas: Record<BucketKey, number> = {
-      travel: 0,
-      savings: 0,
-      investments: 0,
-      sharing: 0,
-    };
-    if (!cycle) return deltas;
-    const cycleStartMs = new Date(`${cycle.startDate}T00:00:00`).getTime();
-    for (const exp of expenses) {
-      if (exp.deleted) continue;
-      if (new Date(exp.timestamp).getTime() < cycleStartMs) continue;
-      const b = exp.fundingBucket;
-      if (b && deltas[b] !== undefined) {
-        deltas[b] -= exp.amountInALL;
-      }
-    }
-    return deltas;
-  }, [cycle, expenses]);
-
   if (isLoading) return <div className="w-full max-w-md mx-auto px-4 py-10 text-center text-xs text-slate-500 font-sans">Loading…</div>;
 
   const today = new Date();
@@ -955,10 +935,10 @@ export const BudgetView: React.FC = () => {
   }
 
   const bucketBalances: Record<BucketKey, number> = {
-    travel: stats.travelStashBalance,
-    savings: (cycle.savingsALL ?? 0) + cycleBucketDeltas.savings,
-    investments: (cycle.investmentsALL ?? 0) + cycleBucketDeltas.investments,
-    sharing: (cycle.sharingALL ?? 0) + cycleBucketDeltas.sharing,
+    travel: stats.dreamsBalance,
+    savings: stats.savingsBalance,
+    investments: stats.investmentsBalance,
+    sharing: stats.sharingBalance,
   };
 
   const totalBucketsBalance =
@@ -1225,6 +1205,24 @@ export const BudgetView: React.FC = () => {
             <div className="flex justify-between">
               <span className="text-slate-500">− Travel stash (held back)</span>
               <span className="text-slate-900">{format(stats.travelStashHeld)}</span>
+            </div>
+          )}
+          {stats.savingsHeld > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-500">− Savings (held back)</span>
+              <span className="text-slate-900">{format(stats.savingsHeld)}</span>
+            </div>
+          )}
+          {stats.investmentsHeld > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-500">− Investments (held back)</span>
+              <span className="text-slate-900">{format(stats.investmentsHeld)}</span>
+            </div>
+          )}
+          {stats.sharingHeld > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-500">− Sharing (held back)</span>
+              <span className="text-slate-900">{format(stats.sharingHeld)}</span>
             </div>
           )}
           <div className="flex justify-between pt-1.5 border-t border-slate-100">

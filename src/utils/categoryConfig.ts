@@ -1,4 +1,4 @@
-import { CATEGORIES, type Category, type FoodType, type VendorType } from '../types';
+import { CATEGORIES, type Category, type FoodType, type FundingBucket, type VendorType } from '../types';
 
 export interface CategoryConfig {
     itemLabel: string;
@@ -15,8 +15,30 @@ export const CATEGORY_CONFIG: Record<Category, CategoryConfig> = {
     'Health & Wellness': { itemLabel: 'Gym / Pharmacy / Clinic', itemPlaceholder: 'e.g. Gym membership, Vitamins, Pharmacy' },
     'Social & Fun': { itemLabel: 'Event / Activity / Place', itemPlaceholder: 'e.g. Cinema, Drinks, Concert' },
     Travel: { itemLabel: 'Destination / Booking', itemPlaceholder: 'e.g. Flight, Airbnb, Weekend trip' },
+    Savings: { itemLabel: 'Savings Transfer / Goal', itemPlaceholder: 'e.g. Emergency reserve, Goal transfer' },
+    Investments: { itemLabel: 'Asset / Platform', itemPlaceholder: 'e.g. Index fund, Stocks, Retirement' },
+    Sharing: { itemLabel: 'Gift / Shared Cause', itemPlaceholder: 'e.g. Gift, Donation, Treat for friend' },
     Other: { itemLabel: 'Item name', itemPlaceholder: 'What was it?' },
 };
+
+export function categoryToFundingBucket(category: Category): FundingBucket | undefined {
+    switch (category) {
+        case 'Travel':
+            return 'travel';
+        case 'Savings':
+            return 'savings';
+        case 'Investments':
+            return 'investments';
+        case 'Sharing':
+            return 'sharing';
+        default:
+            return undefined;
+    }
+}
+
+export function isStashCategory(category: Category): boolean {
+    return categoryToFundingBucket(category) !== undefined;
+}
 
 export function normalizeCategory(
     raw?: string,
@@ -114,6 +136,15 @@ export function normalizeCategory(
         s.includes('lodging')
     ) {
         return 'Travel';
+    }
+    if (s.includes('saving') || s.includes('reserve')) {
+        return 'Savings';
+    }
+    if (s.includes('invest') || s.includes('stock') || s.includes('etf') || s.includes('crypto')) {
+        return 'Investments';
+    }
+    if (s.includes('shar') || s.includes('gift') || s.includes('donat') || s.includes('charit')) {
+        return 'Sharing';
     }
 
     return 'Other';

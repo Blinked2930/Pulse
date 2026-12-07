@@ -26,6 +26,8 @@ import {
   TriangleAlert,
   ChevronDown,
   Scale,
+  PiggyBank,
+  TrendingUp,
 } from 'lucide-react';
 import type { ExpenseRecord, Category, TransferRecord } from '../types';
 import { deleteExpense, deleteTransfer, hasLinkedDebt } from '../db';
@@ -53,6 +55,9 @@ const CATEGORY_ICONS: Record<Category, React.ReactNode> = {
   'Health & Wellness': <HeartPulse className="w-4 h-4 text-slate-700" />,
   'Social & Fun': <PartyPopper className="w-4 h-4 text-slate-700" />,
   Travel: <Plane className="w-4 h-4 text-slate-700" />,
+  Savings: <PiggyBank className="w-4 h-4 text-emerald-700" />,
+  Investments: <TrendingUp className="w-4 h-4 text-indigo-700" />,
+  Sharing: <Users className="w-4 h-4 text-amber-700" />,
   Other: <MoreHorizontal className="w-4 h-4 text-slate-700" />,
 };
 
@@ -135,7 +140,16 @@ function primaryKind(e: ExpenseRecord): PrimaryKind {
   return 'expense';
 }
 
-const SPENT_BUCKETS = new Set(['regular', 'noWalletSpending', 'forgiveness', 'travel', 'big']);
+const SPENT_BUCKETS = new Set([
+  'regular',
+  'noWalletSpending',
+  'forgiveness',
+  'travel',
+  'savings',
+  'investments',
+  'sharing',
+  'big',
+]);
 
 function isSpent(e: ExpenseRecord): boolean {
   return budgetImpactOf(e) > 0 && SPENT_BUCKETS.has(classifyExpense(e));
@@ -308,6 +322,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({
             category: normalizeCategory(a.category),
             itemName: `${a.groupName}: ${a.title}`,
             paidWith: a.paidWith || 'Card',
+            fundingBucket: a.fundingBucket,
             walletNeutral: a.youPaid === false,
             isBigExpense: Boolean(a.isBigExpense),
             timestamp: new Date(a.timestamp).toISOString(),

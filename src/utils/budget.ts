@@ -41,7 +41,10 @@ export type ExpenseBucket =
     | 'debtSettlement'
     | 'debtOrigin'
     | 'forgiveness'
-    | 'travel'   // legacy bucket name; UI calls it "Dreams"
+    | 'travel'   // legacy bucket name; UI calls it "Travel / Dream"
+    | 'savings'
+    | 'investments'
+    | 'sharing'
     | 'big'
     | 'noWalletSpending'
     | 'regular';
@@ -56,7 +59,10 @@ export function classifyExpense(e: ExpenseRecord): ExpenseBucket {
     if (e.debtRelated) return 'debtSettlement';
     if (e.walletNeutral && (e.itemName ?? '').trim().startsWith('Offset from ')) return 'debtSettlement';
     if (e.isForgiveness) return 'forgiveness';
-    if (e.category === 'Travel') return 'travel';
+    if (e.fundingBucket === 'travel' || e.category === 'Travel') return 'travel';
+    if (e.fundingBucket === 'savings' || e.category === 'Savings') return 'savings';
+    if (e.fundingBucket === 'investments' || e.category === 'Investments') return 'investments';
+    if (e.fundingBucket === 'sharing' || e.category === 'Sharing') return 'sharing';
     if (e.isBigExpense) return 'big';
     if (e.walletNeutral) return 'noWalletSpending';
     return 'regular';
@@ -91,6 +97,9 @@ export interface DivvySnapshot {
     regularBudgetSpendALL?: number;
     bigExpenseSpendALL?: number;
     travelSpendALL?: number;
+    savingsSpendALL?: number;
+    investmentsSpendALL?: number;
+    sharingSpendALL?: number;
     virtualExpenses?: ExpenseRecord[];
     rollup?: unknown;
 }
@@ -156,16 +165,21 @@ export interface BudgetStats {
     dreamsHeld: number;
     savingsHeld: number;
     investmentsHeld: number;
+    sharingHeld: number;
     totalEarmarked: number;
 
     freeToSpend: number;
 
     // Bucket balances
     dreamsBalance: number;        // legacy field `travelStashALL` minus spent on Travel
-    savingsBalance: number;       // `savingsALL` (no per-expense drawdown yet)
-    investmentsBalance: number;   // `investmentsALL`
+    savingsBalance: number;       // `savingsALL` minus spent on Savings
+    investmentsBalance: number;   // `investmentsALL` minus spent on Investments
+    sharingBalance: number;       // `sharingALL` minus spent on Sharing
 
-    dreamsSpent: number;          // spending from Dreams this cycle
+    dreamsSpent: number;          // spending from Dreams/Travel this cycle
+    savingsSpent: number;         // spending from Savings this cycle
+    investmentsSpent: number;     // spending from Investments this cycle
+    sharingSpent: number;         // spending from Sharing this cycle
 
     totalDays: number;
     daysLeft: number;
@@ -226,6 +240,9 @@ export function computeBudgetStats(
     let forgivenSpent = 0;
     let bigExpenseSpent = 0;
     let dreamsSpent = 0;
+    let savingsSpent = 0;
+    let investmentsSpent = 0;
+    let sharingSpent = 0;
     let consumedToday = 0;
     let consumedBeforeToday = 0;
 
@@ -256,6 +273,18 @@ export function computeBudgetStats(
 
             case 'travel': // Dreams
                 dreamsSpent += budgetImpact;
+                break;
+
+            case 'savings':
+                savingsSpent += budgetImpact;
+                break;
+
+            case 'investments':
+                investmentsSpent += budgetImpact;
+                break;
+
+            case 'sharing':
+                sharingSpent += budgetImpact;
                 break;
 
             case 'big':
@@ -294,10 +323,16 @@ export function computeBudgetStats(
         const divvyRegular = divvy.regularBudgetSpendALL ?? 0;
         const divvyBig = divvy.bigExpenseSpendALL ?? 0;
         const divvyTravel = divvy.travelSpendALL ?? 0;
+        const divvySavings = divvy.savingsSpendALL ?? 0;
+        const divvyInvestments = divvy.investmentsSpendALL ?? 0;
+        const divvySharing = divvy.sharingSpendALL ?? 0;
         consumed += divvyRegular;
         consumedBeforeToday += divvyRegular;
         bigExpenseSpent += divvyBig;
         dreamsSpent += divvyTravel;
+        savingsSpent += divvySavings;
+        investmentsSpent += divvyInvestments;
+        sharingSpent += divvySharing;
     }
 
     for (const t of transfers) {
@@ -342,14 +377,16 @@ export function computeBudgetStats(
 
     // Bucket balances
     const dreamsBalance = Math.max(0, cycle.travelStashALL - dreamsSpent);
-    const savingsBalance = Math.max(0, cycle.savingsALL ?? 0);
-    const investmentsBalance = Math.max(0, cycle.investmentsALL ?? 0);
+    const savingsBalance = Math.max(0, (cycle.savingsALL ?? 0) - savingsSpent);
+    const investmentsBalance = Math.max(0, (cycle.investmentsALL ?? 0) - investmentsSpent);
+    const sharingBalance = Math.max(0, (cycle.sharingALL ?? 0) - sharingSpent);
 
     // Earmarks are INSIDE the wallet — held back from free-to-spend.
     const dreamsHeld = EARMARKS_INSIDE_WALLET ? dreamsBalance : 0;
     const savingsHeld = EARMARKS_INSIDE_WALLET ? savingsBalance : 0;
     const investmentsHeld = EARMARKS_INSIDE_WALLET ? investmentsBalance : 0;
-    const totalEarmarked = dreamsHeld + savingsHeld + investmentsHeld;
+    const sharingHeld = EARMARKS_INSIDE_WALLET ? sharingBalance : 0;
+    const totalEarmarked = dreamsHeld + savingsHeld + investmentsHeld + sharingHeld;
 
     const plannedBig = cycle.plannedBigExpensesALL ?? 0;
     const unpaidBig = Math.max(0, plannedBig - bigExpenseSpent);
@@ -384,12 +421,17 @@ export function computeBudgetStats(
         dreamsHeld,
         savingsHeld,
         investmentsHeld,
+        sharingHeld,
         totalEarmarked,
         freeToSpend,
         dreamsBalance,
         savingsBalance,
         investmentsBalance,
+        sharingBalance,
         dreamsSpent,
+        savingsSpent,
+        investmentsSpent,
+        sharingSpent,
         totalDays,
         daysLeft: rawDaysLeft,
         dayNumber,

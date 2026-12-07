@@ -1,23 +1,19 @@
 // src/components/AuditPanel.tsx
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { X, Copy, Check, Users } from 'lucide-react';
-import { useQuery, useConvex } from 'convex/react';
-import { useUser } from '@clerk/clerk-react';
-import { api } from '../../convex/_generated/api';
 import type { ExpenseRecord } from '../types';
 import { useExpenses } from '../hooks/useExpenses';
 import { useBudgetCycle } from '../hooks/useBudgetCycle';
 import { useCurrency } from '../hooks/useCurrency';
 import { cn } from '../utils/cn';
-import { classifyExpense, budgetImpactOf, cycleStartMs } from '../utils/budget';
-import type { ExpenseBucket } from '../utils/budget';
 import {
-  buildCycleRollup,
-  walletDeltaFromRollup,
-  type BridgeCycleRollup,
-  type BridgeGroupDetails,
-  type BridgeGroupSummary,
-} from '../utils/divvyBridge';
+  classifyExpense,
+  budgetImpactOf,
+  cycleStartMs,
+  totalAuxAccountsALL,
+  type ExpenseBucket,
+} from '../utils/budget';
+import { walletDeltaFromRollup, type BridgeCycleRollup } from '../utils/divvyBridge';
 
 interface AuditPanelProps {
   isOpen: boolean;
@@ -51,12 +47,16 @@ const EMPTY_BUCKETS = (): Record<ExpenseBucket, ExpenseRecord[]> => ({
   forgiveness: [],
   noWalletSpending: [],
   travel: [],
+  savings: [],
+  investments: [],
+  sharing: [],
   big: [],
   regular: [],
 });
 
 const flagsOf = (e: ExpenseRecord): string => {
   const flags: string[] = [];
+  if (e.fundingBucket) flags.push(`bucket=${e.fundingBucket}`);
   if (e.debtRelated) flags.push('debtRelated');
   if (e.isDebtOrigin) flags.push('isDebtOrigin');
   if (e.walletNeutral) flags.push('walletNeutral');
@@ -66,104 +66,45 @@ const flagsOf = (e: ExpenseRecord): string => {
   return flags.length ? flags.join(',') : 'none';
 };
 
-/**
- * Synthesize an ExpenseRecord-shaped object from a Divvy contribution so
- * the existing bucket/classifier pipeline can reason about it without any
- * special cases. All Divvy money is in ALL.
- */
-function bridgeToRecord(params: {
-  id: string;
-  amountALL: number;
-  category: string;
-  paidWith: 'Cash' | 'Card';
-  bucket: 'regular' | 'noWalletSpending' | 'debtSettlement' | 'travel';
-  timestamp: number;
-  itemName: string;
-}): ExpenseRecord {
-  const { id, amountALL, category, paidWith, bucket, timestamp, itemName } = params;
-  const base: ExpenseRecord = {
-    id,
-    amount: amountALL,
-    currency: 'ALL',
-    amountInALL: amountALL,
-    category: category as any,
-    itemName,
-    timestamp: new Date(timestamp).toISOString(),
-    paidWith,
-    isSynced: true,
-  };
-  if (bucket === 'noWalletSpending') {
-    return { ...base, walletNeutral: true };
-  }
-  if (bucket === 'debtSettlement') {
-    return { ...base, debtRelated: true };
-  }
-  return base;
-}
-
 export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
   const { expenses } = useExpenses();
-  const { stats, cycle } = useBudgetCycle();
+  const { stats, cycle, divvyRollup } = useBudgetCycle();
   const { format } = useCurrency();
   const [copied, setCopied] = useState(false);
 
-  const convex = useConvex();
-  const groupSummaries: BridgeGroupSummary[] =
-    useQuery((api as any).groups?.getMyGroups, {}) || [];
-
-  const { user } = useUser();
-  const clerkUserId = user?.id ?? null;
-  const displayNames = useMemo(() => {
-    const arr: string[] = [];
-    if (user?.fullName) arr.push(user.fullName);
-    if (user?.firstName && user?.lastName) arr.push(`${user.firstName} ${user.lastName}`);
-    if (user?.firstName) arr.push(user.firstName);
-    if (user?.username) arr.push(user.username);
-    return arr;
-  }, [user]);
-
-  // Fetch details per group. Small N (a Peace Corps user has a handful of
-  // groups). Refetches when the group list or user changes.
-  const [groupDetailsById, setGroupDetailsById] = useState<Record<string, BridgeGroupDetails | null>>({});
-  useEffect(() => {
-    let cancelled = false;
-    if (groupSummaries.length === 0) {
-      setGroupDetailsById({});
-      return;
-    }
-    (async () => {
-      const next: Record<string, BridgeGroupDetails | null> = {};
-      for (const g of groupSummaries) {
-        try {
-          const d: any = await convex.query(
-            (api as any).groups.getGroupDetails,
-            { groupId: g._id as any }
-          );
-          next[g._id] = d ?? null;
-        } catch {
-          next[g._id] = null;
-        }
-      }
-      if (!cancelled) setGroupDetailsById(next);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [convex, groupSummaries.map((g) => g._id).join('|')]);
+  const rollup: BridgeCycleRollup = divvyRollup ?? {
+    expensesYouPaid: [],
+    yourSharesOfExpenses: [],
+    yourSharesOfOthersExpenses: [],
+    settlementsOut: [],
+    settlementsIn: [],
+    totalExpensesYouPaidALL: 0,
+    totalExpensesYouPaidCardALL: 0,
+    totalExpensesYouPaidCashALL: 0,
+    totalSettlementsOutALL: 0,
+    totalSettlementsOutCardALL: 0,
+    totalSettlementsOutCashALL: 0,
+    totalSettlementsInALL: 0,
+    totalSettlementsInCardALL: 0,
+    totalSettlementsInCashALL: 0,
+    walletDeltaALL: 0,
+    walletCardDeltaALL: 0,
+    walletCashDeltaALL: 0,
+    bucketDeltasALL: { travel: 0, savings: 0, investments: 0, sharing: 0 },
+    totalMyConsumptionALL: 0,
+    totalMyRegularBudgetShareALL: 0,
+    totalMyBigExpenseShareALL: 0,
+    totalMyTravelShareALL: 0,
+    totalMySavingsShareALL: 0,
+    totalMyInvestmentsShareALL: 0,
+    totalMySharingShareALL: 0,
+    totalYourSharesALL: 0,
+    categoryTotals: {},
+    categoryCounts: {},
+    virtualExpenses: [],
+  };
 
   const cycleStart = cycle ? cycleStartMs(cycle) : 0;
-
-  const rollup: BridgeCycleRollup = useMemo(
-    () =>
-      buildCycleRollup({
-        groupSummaries,
-        groupDetailsById,
-        cycleStartMs: cycleStart,
-        clerkUserId,
-        displayNames,
-      }),
-    [groupSummaries, groupDetailsById, cycleStart, clerkUserId, displayNames]
-  );
 
   // Local expenses within cycle.
   const localInCycle = useMemo(() => {
@@ -172,69 +113,49 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
       .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   }, [expenses, cycle, cycleStart]);
 
-  // Synthesize Divvy contributions as ExpenseRecords so the same classifier
-  // handles everything, keeping the identity checks trustworthy.
+  // Divvy contributions mirroring budget.ts's exact classification pipeline.
   const divvyAsRecords: ExpenseRecord[] = useMemo(() => {
+    const localIds = new Set(localInCycle.map((e) => e.id));
     const out: ExpenseRecord[] = [];
 
-    for (const e of rollup.expensesYouPaid) {
-      out.push(
-        bridgeToRecord({
-          id: `divvy:exp:${e._id}`,
-          amountALL: e.amountInALL,
-          category: 'Other', // will be recomputed below via mapDivvyCategory
-          paidWith: 'Card',
-          bucket: 'regular',
-          timestamp: e.timestamp,
-          itemName: `[${e.groupName}] ${e.title}`,
-        })
-      );
-    }
-
-    for (const s of rollup.yourSharesOfOthersExpenses) {
-      out.push(
-        bridgeToRecord({
-          id: `divvy:share:${s.groupId}:${s.timestamp}:${s.amountALL}`,
-          amountALL: s.amountALL,
-          category: 'Other',
-          paidWith: 'Card',
-          bucket: 'noWalletSpending',
-          timestamp: s.timestamp,
-          itemName: `[${s.groupName}] ${s.title} — fronted by ${s.paidByMemberName}`,
-        })
-      );
+    for (const ve of rollup.virtualExpenses) {
+      const rawDivvyId = ve.id.startsWith('divvy_') ? ve.id.slice(6) : ve.id;
+      if (localIds.has(ve.id) || localIds.has(rawDivvyId)) continue;
+      out.push(ve);
     }
 
     for (const set of rollup.settlementsOut) {
-      out.push(
-        bridgeToRecord({
-          id: `divvy:setout:${set._id}`,
-          amountALL: set.amountALL,
-          category: 'Other',
-          paidWith: set.paidWith ?? 'Cash',
-          bucket: 'debtSettlement',
-          timestamp: set.timestamp,
-          itemName: `[${set.groupName}] Settlement out`,
-        })
-      );
+      out.push({
+        id: `divvy:setout:${set._id}`,
+        amount: set.amountALL,
+        currency: 'ALL',
+        amountInALL: set.amountALL,
+        category: 'Other',
+        itemName: `[${set.groupName}] Settlement out`,
+        timestamp: new Date(set.timestamp).toISOString(),
+        paidWith: set.paidWith ?? 'Cash',
+        debtRelated: true,
+        isSynced: true,
+      });
     }
 
     for (const set of rollup.settlementsIn) {
-      out.push(
-        bridgeToRecord({
-          id: `divvy:setin:${set._id}`,
-          amountALL: -set.amountALL, // negative = money IN
-          category: 'Other',
-          paidWith: set.paidWith ?? 'Cash',
-          bucket: 'debtSettlement',
-          timestamp: set.timestamp,
-          itemName: `[${set.groupName}] Settlement in`,
-        })
-      );
+      out.push({
+        id: `divvy:setin:${set._id}`,
+        amount: -set.amountALL,
+        currency: 'ALL',
+        amountInALL: -set.amountALL,
+        category: 'Other',
+        itemName: `[${set.groupName}] Settlement in`,
+        timestamp: new Date(set.timestamp).toISOString(),
+        paidWith: set.paidWith ?? 'Cash',
+        debtRelated: true,
+        isSynced: true,
+      });
     }
 
     return out;
-  }, [rollup]);
+  }, [localInCycle, rollup]);
 
   // Merged list = local + divvy, in timestamp order.
   const inCycle = useMemo(() => {
@@ -260,8 +181,13 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
     : 0;
   const bigIdentity = stats ? stats.bigExpenseSpent - sumBudget(buckets.big) : 0;
   const travelIdentity = stats ? stats.travelSpent - sumBudget(buckets.travel) : 0;
+  const savingsIdentity = stats ? stats.savingsSpent - sumBudget(buckets.savings) : 0;
+  const investmentsIdentity = stats ? stats.investmentsSpent - sumBudget(buckets.investments) : 0;
+  const sharingIdentity = stats ? stats.sharingSpent - sumBudget(buckets.sharing) : 0;
+  const stashesIdentity =
+    travelIdentity + savingsIdentity + investmentsIdentity + sharingIdentity;
 
-  // Wallet identity now includes Divvy wallet-moving entries.
+  // Wallet identity includes Aux accounts and Divvy wallet-moving entries.
   const walletIdentity = useMemo(() => {
     if (!stats || !cycle) return 0;
     const localMovedOut = localInCycle
@@ -272,7 +198,8 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
     const expected =
       cycle.startingRaiffeisenBalanceALL +
       (cycle.startingCashALL ?? 0) +
-      cycle.stipendAmountALL -
+      cycle.stipendAmountALL +
+      totalAuxAccountsALL(cycle.customAccounts) -
       movedOut;
     return stats.walletTotal - expected;
   }, [stats, cycle, localInCycle, rollup]);
@@ -295,6 +222,9 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
     L.push(`- Unpaid big expenses: ${n(stats.unpaidBig)}  (planned ${n(stats.plannedBig)}, paid ${n(stats.bigExpenseSpent)})`);
     L.push(`- You owe: ${n(stats.payablesALL)}`);
     L.push(`- Travel stash held back: ${n(stats.travelStashHeld)}`);
+    L.push(`- Savings held back: ${n(stats.savingsHeld)}`);
+    L.push(`- Investments held back: ${n(stats.investmentsHeld)}`);
+    L.push(`- Sharing held back: ${n(stats.sharingHeld)}`);
     L.push(`= Free to spend: ${n(stats.freeToSpend)}`);
     L.push(`+ Consumed so far: ${n(stats.consumed)}`);
     L.push(`= Cycle budget: ${n(stats.cycleBudget)}`);
@@ -304,8 +234,12 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
     L.push(`Start bank: ${n(cycle.startingRaiffeisenBalanceALL)}  Start cash: ${n(cycle.startingCashALL ?? 0)}`);
     L.push(`Bank (est): ${n(stats.estimatedBankBalance)}`);
     L.push(`Cash (est): ${n(stats.estimatedCashBalance)}`);
+    L.push(`Aux accounts: ${n(stats.auxAccountsTotal)}`);
     L.push(`= Wallet total: ${n(stats.walletTotal)}`);
     L.push(`Travel stash balance (inside wallet): ${n(stats.travelStashBalance)}`);
+    L.push(`Savings balance (inside wallet): ${n(stats.savingsBalance)}`);
+    L.push(`Investments balance (inside wallet): ${n(stats.investmentsBalance)}`);
+    L.push(`Sharing balance (inside wallet): ${n(stats.sharingBalance)}`);
     L.push(`+ Owed to you: ${n(stats.receivablesALL)}`);
     L.push(`- You owe: ${n(stats.payablesALL)}`);
     L.push(`= Net worth: ${n(stats.netWorthALL)}`);
@@ -316,6 +250,9 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
     L.push(`Forgiven debts (${buckets.forgiveness.length}): ${n(sumBudget(buckets.forgiveness))}`);
     L.push(`Big expenses (${buckets.big.length}): ${n(sumBudget(buckets.big))}`);
     L.push(`Travel (${buckets.travel.length}): ${n(sumBudget(buckets.travel))}`);
+    L.push(`Savings (${buckets.savings.length}): ${n(sumBudget(buckets.savings))}`);
+    L.push(`Investments (${buckets.investments.length}): ${n(sumBudget(buckets.investments))}`);
+    L.push(`Sharing (${buckets.sharing.length}): ${n(sumBudget(buckets.sharing))}`);
     L.push(`Reconciliations (${buckets.reconciliation.length}): ${n(sumOut(buckets.reconciliation))}`);
     L.push(`Loan origins (${buckets.debtOrigin.length}): ${n(sumOut(buckets.debtOrigin))}`);
     L.push(`Loan settlements (${buckets.debtSettlement.length}): ${n(sumOut(buckets.debtSettlement))}`);
@@ -331,7 +268,8 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
     L.push(`Consumed = regular + no-wallet + forgiven? ${ok(consumedIdentity) ? 'MATCH' : `OFF by ${n(consumedIdentity)}`}`);
     L.push(`Big spent = big bucket? ${ok(bigIdentity) ? 'MATCH' : `OFF by ${n(bigIdentity)}`}`);
     L.push(`Travel spent = travel bucket? ${ok(travelIdentity) ? 'MATCH' : `OFF by ${n(travelIdentity)}`}`);
-    L.push(`Wallet = start + stipend - wallet-moving entries? ${ok(walletIdentity) ? 'MATCH' : `OFF by ${n(walletIdentity)}`}`);
+    L.push(`All stash buckets match? ${ok(stashesIdentity) ? 'MATCH' : `OFF by ${n(stashesIdentity)}`}`);
+    L.push(`Wallet = start + stipend + aux − wallet entries? ${ok(walletIdentity) ? 'MATCH' : `OFF by ${n(walletIdentity)}`}`);
     L.push('');
     L.push('--- ENTRIES THIS CYCLE (local + Divvy) ---');
     L.push('date | name | amountInALL | budgetImpact | category | paidWith | bucket | flags');
@@ -384,7 +322,7 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
               <Row label="Wallet total" value={format(stats.walletTotal)} hint="Bank + cash, from your logged entries" />
               <Row label="− Unpaid big expenses" value={format(stats.unpaidBig)} hint="Rent/bills planned but not yet logged as paid" />
               <Row label="− You owe" value={format(stats.payablesALL)} hint="Open debts you will have to pay" />
-              <Row label="− Travel stash held back" value={format(stats.travelStashHeld)} hint="Earmarked money that sits inside your bank balance" />
+              <Row label="− Stashes held back" value={format(stats.totalEarmarked)} hint={`Travel ${format(stats.travelStashHeld)} · Savings ${format(stats.savingsHeld)} · Invest ${format(stats.investmentsHeld)} · Sharing ${format(stats.sharingHeld)}`} />
               <Row label="= Free to spend" value={format(stats.freeToSpend)} bold />
               <Row label="+ Consumed so far" value={format(stats.consumed)} hint="Regular + no-wallet spending + forgiven debts" />
               <Row label="= Cycle budget" value={format(stats.cycleBudget)} bold hint="Free to spend + spent. Drives your daily allowance" />
@@ -394,8 +332,11 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
               <SectionTitle>Wallet view</SectionTitle>
               <Row label="Bank (estimated)" value={format(stats.estimatedBankBalance)} />
               <Row label="Cash (estimated)" value={format(stats.estimatedCashBalance)} />
+              {stats.auxAccountsTotal !== 0 && (
+                <Row label="Auxiliary accounts" value={format(stats.auxAccountsTotal)} />
+              )}
               <Row label="= Wallet total" value={format(stats.walletTotal)} bold />
-              <Row label="Travel stash (inside wallet)" value={format(stats.travelStashBalance)} hint="Informational: already part of the wallet total" />
+              <Row label="Stashes (inside wallet)" value={format(stats.totalEarmarked)} hint="Informational: already part of the wallet total" />
               <Row label="+ Owed to you" value={format(stats.receivablesALL)} />
               <Row label="- You owe" value={format(stats.payablesALL)} color="text-rose-600" />
               <Row label="= Net worth" value={format(stats.netWorthALL)} bold />
@@ -407,7 +348,10 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
               <Row label={`Refunds (${refunds.length})`} value={format(sumBudget(refunds))} hint="Negative entries that reduce spending" />
               <Row label={`Forgiven debts (${buckets.forgiveness.length})`} value={format(sumBudget(buckets.forgiveness))} hint="Written off — counts as spending" />
               <Row label={`Big expenses (${buckets.big.length})`} value={format(sumBudget(buckets.big))} hint="Rent etc. logged via Log Big Expense" />
-              <Row label={`Travel (${buckets.travel.length})`} value={format(sumBudget(buckets.travel))} hint="Paid from the travel stash" />
+              <Row label={`Travel (${buckets.travel.length})`} value={format(sumBudget(buckets.travel))} hint="Paid from the Travel stash" />
+              <Row label={`Savings (${buckets.savings.length})`} value={format(sumBudget(buckets.savings))} hint="Paid from the Savings stash" />
+              <Row label={`Investments (${buckets.investments.length})`} value={format(sumBudget(buckets.investments))} hint="Paid from the Investments stash" />
+              <Row label={`Sharing (${buckets.sharing.length})`} value={format(sumBudget(buckets.sharing))} hint="Paid from the Sharing stash" />
               <Row label={`Reconciliations (${buckets.reconciliation.length})`} value={format(sumOut(buckets.reconciliation))} hint="Wallet corrections only. Negative = money added" />
               <Row label={`Loan origins (${buckets.debtOrigin.length})`} value={format(sumOut(buckets.debtOrigin))} hint="Money lent (+) or borrowed (−)" />
               <Row label={`Loan settlements (${buckets.debtSettlement.length})`} value={format(sumOut(buckets.debtSettlement))} hint="Repayments — not spending" />
@@ -434,10 +378,11 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
 
             <div>
               <SectionTitle>Identity checks</SectionTitle>
-              <Row label="Consumed = regular + no-wallet + forgiven?" value={checkText(consumedIdentity)} hint="Should always be zero" />
+              <Row label="Consumed = regular + no-wallet + forgiven?" value={checkText(consumedIdentity)} hint="Includes Divvy shares; should always be zero" />
               <Row label="Big spent = big bucket?" value={checkText(bigIdentity)} hint="Should always be zero" />
               <Row label="Travel spent = travel bucket?" value={checkText(travelIdentity)} hint="Should always be zero" />
-              <Row label="Wallet = start + stipend − wallet entries?" value={checkText(walletIdentity)} hint="Recomputed independently of the bank/cash split" />
+              <Row label="Savings / Invest / Sharing = buckets?" value={checkText(stashesIdentity)} hint="All stash drawdowns match" />
+              <Row label="Wallet = start + stipend + aux − wallet entries?" value={checkText(walletIdentity)} hint="Recomputed independently including aux accounts & Divvy" />
             </div>
           </>
         ) : (

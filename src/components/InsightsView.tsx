@@ -66,6 +66,9 @@ const CATEGORY_COLORS: Record<Category, { bar: string; text: string; dot: string
     'Health & Wellness': { bar: 'bg-teal-400', text: 'text-teal-700', dot: 'bg-teal-400' },
     'Social & Fun': { bar: 'bg-pink-400', text: 'text-pink-700', dot: 'bg-pink-400' },
     Travel: { bar: 'bg-rose-400', text: 'text-rose-700', dot: 'bg-rose-400' },
+    Savings: { bar: 'bg-emerald-400', text: 'text-emerald-700', dot: 'bg-emerald-400' },
+    Investments: { bar: 'bg-indigo-400', text: 'text-indigo-700', dot: 'bg-indigo-400' },
+    Sharing: { bar: 'bg-amber-500', text: 'text-amber-700', dot: 'bg-amber-500' },
     Other: { bar: 'bg-slate-400', text: 'text-slate-700', dot: 'bg-slate-400' },
 };
 
@@ -492,7 +495,7 @@ function getScopeStartMs(scope: TimeScope, cycleStart?: string): number {
 export const InsightsView: React.FC = () => {
     const { expenses } = useExpenses();
     const { cycle } = useBudgetCycle();
-    const { openDebts, resolvedDebts, totalOwedToMe, totalIOwe, netBalance } = useDebts();
+    const { openDebts } = useDebts();
     const { format } = useCurrency();
     const [timeScope, setTimeScope] = useState<TimeScope>('cycle');
     const [filters, setFilters] = useState<InsightFilters>(DEFAULT_FILTERS);
@@ -627,34 +630,44 @@ export const InsightsView: React.FC = () => {
         [rollup, selfMemberIdByGroupId]
     );
 
-    const sharedDebtStats = useMemo(() => {
-        let sharedOwedToMe = 0;
-        let sharedIOwe = 0;
-        let activeSharedGroups = 0;
-
-        for (const g of groupSummaries) {
-            const net = g.myNetBalanceALL ?? 0;
-            if (net > 0.5) {
-                sharedOwedToMe += net;
-                activeSharedGroups += 1;
-            } else if (net < -0.5) {
-                sharedIOwe += Math.abs(net);
-                activeSharedGroups += 1;
-            }
+    // Match BudgetView / DivvyNetBalancesCard debt math exactly (net per person + net per Divvy group)
+    const debtOverview = useMemo(() => {
+        const byPerson = new Map<string, number>();
+        for (const d of openDebts) {
+            const rec = d as typeof d & { divvyExpenseId?: string; divvyGroupId?: string };
+            if (rec.divvyExpenseId || rec.divvyGroupId) continue;
+            const prev = byPerson.get(d.counterpartyKey) ?? 0;
+            byPerson.set(
+                d.counterpartyKey,
+                prev + (d.direction === 'OwedToMe' ? d.remainingALL : -d.remainingALL)
+            );
         }
 
-        return {
-            sharedOwedToMe,
-            sharedIOwe,
-            sharedNet: sharedOwedToMe - sharedIOwe,
-            activeSharedGroups,
-        };
-    }, [groupSummaries]);
+        let personalOwedToMe = 0;
+        let personalIOwe = 0;
+        for (const net of byPerson.values()) {
+            if (net > 0) personalOwedToMe += net;
+            else if (net < 0) personalIOwe += Math.abs(net);
+        }
 
-    const combinedOwedToMe = totalOwedToMe + sharedDebtStats.sharedOwedToMe;
-    const combinedIOwe = totalIOwe + sharedDebtStats.sharedIOwe;
-    const combinedNetBalance = combinedOwedToMe - combinedIOwe;
-    const combinedActiveObligations = openDebts.length + sharedDebtStats.activeSharedGroups;
+        let sharedOwedToMe = 0;
+        let sharedIOwe = 0;
+        for (const g of groupSummaries) {
+            const net = g.myNetBalanceALL ?? 0;
+            if (net > 0) sharedOwedToMe += net;
+            else if (net < 0) sharedIOwe += Math.abs(net);
+        }
+
+        const owedToMe = personalOwedToMe + sharedOwedToMe;
+        const iOwe = personalIOwe + sharedIOwe;
+        return {
+            personalNet: personalOwedToMe - personalIOwe,
+            sharedNet: sharedOwedToMe - sharedIOwe,
+            owedToMe,
+            iOwe,
+            netPosition: owedToMe - iOwe,
+        };
+    }, [openDebts, groupSummaries]);
 
     const scopedExpenses = useMemo(
         () => filterByScope(expenses, timeScope, cycle?.startDate),
@@ -724,7 +737,9 @@ export const InsightsView: React.FC = () => {
 
     const sharedCardALL = useMemo(() => {
         let sum = 0;
-        for (const e of rollup.expensesYouPaid) sum += e.amountInALL;
+        for (const e of rollup.expensesYouPaid) {
+            if ((e.paidWith ?? 'Card') === 'Card') sum += e.myPaidALL ?? e.amountInALL;
+        }
         for (const s of rollup.settlementsOut) if ((s.paidWith ?? 'Cash') === 'Card') sum += s.amountALL;
         for (const s of rollup.settlementsIn) if ((s.paidWith ?? 'Cash') === 'Card') sum -= s.amountALL;
         return Math.max(0, sum);
@@ -732,6 +747,9 @@ export const InsightsView: React.FC = () => {
 
     const sharedCashALL = useMemo(() => {
         let sum = 0;
+        for (const e of rollup.expensesYouPaid) {
+            if (e.paidWith === 'Cash') sum += e.myPaidALL ?? e.amountInALL;
+        }
         for (const s of rollup.settlementsOut) if ((s.paidWith ?? 'Cash') === 'Cash') sum += s.amountALL;
         for (const s of rollup.settlementsIn) if ((s.paidWith ?? 'Cash') === 'Cash') sum -= s.amountALL;
         return Math.max(0, sum);
@@ -778,60 +796,44 @@ export const InsightsView: React.FC = () => {
 
             <section>
                 <SectionTitle icon={<HandCoins className="w-3.5 h-3.5 text-slate-400" />}>
-                    Debts Analytics & Balances
+                    Debts Overview
                 </SectionTitle>
                 <Card className="space-y-3">
                     <div className="grid grid-cols-3 gap-2 pb-3 border-b border-slate-100">
                         <div>
                             <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">I Owe</span>
                             <p className="text-sm font-mono font-bold text-rose-600 mt-0.5">
-                                {format(combinedIOwe)}
+                                {format(debtOverview.iOwe)}
                             </p>
                         </div>
                         <div>
                             <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Owed to Me</span>
                             <p className="text-sm font-mono font-bold text-emerald-600 mt-0.5">
-                                {format(combinedOwedToMe)}
+                                {format(debtOverview.owedToMe)}
                             </p>
                         </div>
                         <div>
                             <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Net Position</span>
-                            <p className={cn('text-sm font-mono font-bold mt-0.5', combinedNetBalance >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
-                                {combinedNetBalance > 0 ? '+' : ''}{format(combinedNetBalance)}
+                            <p className={cn('text-sm font-mono font-bold mt-0.5', debtOverview.netPosition >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
+                                {debtOverview.netPosition > 0 ? '+' : ''}{format(debtOverview.netPosition)}
                             </p>
                         </div>
                     </div>
 
                     <div className="space-y-1.5 text-xs">
                         <div className="flex items-center justify-between text-slate-500">
-                            <span>Personal Debts Net:</span>
-                            <span className={cn('font-mono font-bold', netBalance >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
-                                {netBalance > 0 ? '+' : ''}{format(netBalance)}
+                            <span>Personal Debts</span>
+                            <span className={cn('font-mono font-bold', debtOverview.personalNet >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
+                                {debtOverview.personalNet > 0 ? '+' : ''}{format(debtOverview.personalNet)}
                             </span>
                         </div>
                         <div className="flex items-center justify-between text-slate-500">
                             <span className="inline-flex items-center gap-1">
                                 <Users className="w-3 h-3 text-slate-400" />
-                                Shared Groups Net:
+                                Divvy Groups
                             </span>
-                            <span className={cn('font-mono font-bold', sharedDebtStats.sharedNet >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
-                                {sharedDebtStats.sharedNet > 0 ? '+' : ''}{format(sharedDebtStats.sharedNet)}
-                            </span>
-                        </div>
-                        <div className="flex items-center justify-between text-slate-500">
-                            <span>Active Obligations:</span>
-                            <span className="font-bold text-slate-900">
-                                {combinedActiveObligations} active ({openDebts.length} local, {sharedDebtStats.activeSharedGroups} groups)
-                            </span>
-                        </div>
-                        <div className="flex items-center justify-between text-slate-500">
-                            <span>Fulfilled Debts History:</span>
-                            <span className="font-bold text-emerald-600">{resolvedDebts.length} settled</span>
-                        </div>
-                        <div className="flex items-center justify-between pt-1 border-t border-slate-100 font-bold">
-                            <span>Owed Ratio:</span>
-                            <span className="font-mono text-indigo-700">
-                                {combinedIOwe > 0 ? (combinedOwedToMe / combinedIOwe).toFixed(2) : '∞'}x
+                            <span className={cn('font-mono font-bold', debtOverview.sharedNet >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
+                                {debtOverview.sharedNet > 0 ? '+' : ''}{format(debtOverview.sharedNet)}
                             </span>
                         </div>
                     </div>

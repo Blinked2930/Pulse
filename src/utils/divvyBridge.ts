@@ -9,7 +9,7 @@ import {
   VENDORS,
   type VendorType,
 } from '../types';
-import { normalizeCategory } from './categoryConfig';
+import { normalizeCategory, categoryToFundingBucket } from './categoryConfig';
 
 export type FundingBucket = 'travel' | 'savings' | 'investments' | 'sharing';
 
@@ -40,6 +40,8 @@ export interface BridgeGroupExpense {
   amountInALL: number;
   fxRateToALL?: number;
   paidByMemberId: string;
+  payers?: Array<{ memberId: string; amountALL: number; amountGroup?: number }>;
+  myPaidALL?: number;
   splitType: 'equal' | 'exact' | 'shares';
   splits: Array<{ memberId: string; amountALL: number; amountGroup?: number }>;
   paidWith?: 'Cash' | 'Card';
@@ -124,6 +126,9 @@ export interface BridgeCycleRollup {
   totalMyRegularBudgetShareALL: number;
   totalMyBigExpenseShareALL: number;
   totalMyTravelShareALL: number;
+  totalMySavingsShareALL: number;
+  totalMyInvestmentsShareALL: number;
+  totalMySharingShareALL: number;
   totalYourSharesALL: number;
 
   categoryTotals: Partial<Record<Category, number>>;
@@ -145,10 +150,14 @@ function normalizeFoodType(raw?: string): FoodType | undefined {
 function normalizeExpenseAmounts(
   exp: Omit<BridgeGroupExpense, 'groupId' | 'groupName'>,
   rates: ExchangeRates
-): { amountInALL: number; splits: Array<{ memberId: string; amountALL: number; amountGroup?: number }> } {
+): {
+  amountInALL: number;
+  splits: Array<{ memberId: string; amountALL: number; amountGroup?: number }>;
+  payers?: Array<{ memberId: string; amountALL: number; amountGroup?: number }>;
+} {
   const cur = (exp.currency || 'ALL').trim().toUpperCase();
   if (cur === 'ALL') {
-    return { amountInALL: exp.amountInALL, splits: exp.splits };
+    return { amountInALL: exp.amountInALL, splits: exp.splits, payers: exp.payers };
   }
   const rate = rates[cur];
   if (rate && rate !== 1 && Math.abs(exp.amountInALL - exp.amount) < 0.001) {
@@ -157,9 +166,13 @@ function normalizeExpenseAmounts(
       ...s,
       amountALL: Math.round(s.amountALL * rate * 100) / 100,
     }));
-    return { amountInALL: fixedTotal, splits: fixedSplits };
+    const fixedPayers = exp.payers?.map((p) => ({
+      ...p,
+      amountALL: Math.round(p.amountALL * rate * 100) / 100,
+    }));
+    return { amountInALL: fixedTotal, splits: fixedSplits, payers: fixedPayers };
   }
-  return { amountInALL: exp.amountInALL, splits: exp.splits };
+  return { amountInALL: exp.amountInALL, splits: exp.splits, payers: exp.payers };
 }
 
 function normalizeSettlementAmountALL(
@@ -255,6 +268,9 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
     totalMyRegularBudgetShareALL: 0,
     totalMyBigExpenseShareALL: 0,
     totalMyTravelShareALL: 0,
+    totalMySavingsShareALL: 0,
+    totalMyInvestmentsShareALL: 0,
+    totalMySharingShareALL: 0,
     totalYourSharesALL: 0,
 
     categoryTotals: {},
@@ -284,13 +300,21 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
       if (exp.syncToPulse === false) continue;
 
       const normalized = normalizeExpenseAmounts(exp, rates);
-      const youPaid = exp.paidByMemberId === self._id;
+      const myPaidALL =
+        Array.isArray(normalized.payers) && normalized.payers.length > 0
+          ? normalized.payers
+              .filter((p) => p.memberId === self._id)
+              .reduce((s, p) => s + Math.max(0, p.amountALL), 0)
+          : exp.paidByMemberId === self._id
+            ? normalized.amountInALL
+            : 0;
+      const youPaid = myPaidALL > 0;
       const source: 'Cash' | 'Card' = exp.paidWith === 'Cash' ? 'Cash' : 'Card';
       const vendorType = normalizeVendorType(exp.vendorType);
       const foodType = normalizeFoodType(exp.foodType);
       const category = mapDivvyCategory(exp.category, { vendorType, foodType });
       const isBig = Boolean(exp.isBigExpense);
-      const bucket = exp.fundingBucket;
+      const bucket = exp.fundingBucket ?? categoryToFundingBucket(category);
       const estimatedMeals =
         typeof exp.estimatedMeals === 'number' && exp.estimatedMeals > 0
           ? exp.estimatedMeals
@@ -299,50 +323,34 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
       const yourSplit = normalized.splits.find((s) => s.memberId === self._id);
       const myShareALL = yourSplit ? Math.max(0, yourSplit.amountALL) : 0;
 
-      if (bucket) {
-        if (youPaid) {
-          result.bucketDeltasALL[bucket] -= normalized.amountInALL;
-        }
-        result.virtualExpenses.push({
-          id: `divvy_${exp._id}`,
-          amount: myShareALL > 0 ? myShareALL : normalized.amountInALL,
-          currency: 'ALL',
-          amountInALL: myShareALL > 0 ? myShareALL : normalized.amountInALL,
-          budgetAmountALL: 0,
-          category,
-          vendorType,
-          foodType,
-          estimatedMeals,
-          itemName: `${exp.title} (${details.group.name})`,
-          paidWith: source,
-          walletNeutral: true,
-          isBigExpense: false,
-          timestamp: new Date(exp.timestamp).toISOString(),
-          isSynced: true,
-        });
-        continue;
-      }
-
       if (youPaid) {
         const enriched: BridgeGroupExpense = {
           ...exp,
           amountInALL: normalized.amountInALL,
+          myPaidALL,
           splits: normalized.splits,
+          payers: normalized.payers,
           paidWith: source,
           groupId: details.group._id,
           groupName: details.group.name,
         };
         result.expensesYouPaid.push(enriched);
-        result.totalExpensesYouPaidALL += normalized.amountInALL;
+        result.totalExpensesYouPaidALL += myPaidALL;
         if (source === 'Cash') {
-          result.totalExpensesYouPaidCashALL += normalized.amountInALL;
+          result.totalExpensesYouPaidCashALL += myPaidALL;
         } else {
-          result.totalExpensesYouPaidCardALL += normalized.amountInALL;
+          result.totalExpensesYouPaidCardALL += myPaidALL;
         }
       }
 
       if (myShareALL > 0) {
-        const paidByName = memberNameById.get(exp.paidByMemberId) ?? 'Someone';
+        const paidByName =
+          Array.isArray(normalized.payers) && normalized.payers.length > 1
+            ? normalized.payers
+                .filter((p) => p.amountALL > 0)
+                .map((p) => memberNameById.get(p.memberId) ?? 'Someone')
+                .join(' & ')
+            : memberNameById.get(exp.paidByMemberId) ?? 'Someone';
         const shareEntry: BridgeMyShare = {
           expenseId: exp._id,
           amountALL: myShareALL,
@@ -368,10 +376,20 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
         result.categoryTotals[category] = (result.categoryTotals[category] ?? 0) + myShareALL;
         result.categoryCounts[category] = (result.categoryCounts[category] ?? 0) + 1;
 
-        if (isBig) {
-          result.totalMyBigExpenseShareALL += myShareALL;
-        } else if (category === 'Travel') {
+        if (bucket === 'travel') {
           result.totalMyTravelShareALL += myShareALL;
+          result.bucketDeltasALL.travel -= myShareALL;
+        } else if (bucket === 'savings') {
+          result.totalMySavingsShareALL += myShareALL;
+          result.bucketDeltasALL.savings -= myShareALL;
+        } else if (bucket === 'investments') {
+          result.totalMyInvestmentsShareALL += myShareALL;
+          result.bucketDeltasALL.investments -= myShareALL;
+        } else if (bucket === 'sharing') {
+          result.totalMySharingShareALL += myShareALL;
+          result.bucketDeltasALL.sharing -= myShareALL;
+        } else if (isBig) {
+          result.totalMyBigExpenseShareALL += myShareALL;
         } else {
           result.totalMyRegularBudgetShareALL += myShareALL;
         }
@@ -388,8 +406,9 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
           estimatedMeals,
           itemName: `${exp.title} (${details.group.name})`,
           paidWith: source,
+          fundingBucket: bucket,
           walletNeutral: true,
-          isBigExpense: isBig,
+          isBigExpense: isBig && !bucket,
           timestamp: new Date(exp.timestamp).toISOString(),
           isSynced: true,
         });
