@@ -291,6 +291,7 @@ export const QuickEntryView: React.FC = () => {
   const [category, setCategory] = useState<Category>('Groceries');
   const [payMethod, setPayMethod] = useState<PayMethod>('Cash');
   const [fundingBucket, setFundingBucket] = useState<FundingBucket | undefined>(undefined);
+  const [isBucketExpanded, setIsBucketExpanded] = useState<boolean>(false);
   const [payerName, setPayerName] = useState<string>('');
 
   const [isSplitWithFriend, setIsSplitWithFriend] = useState<boolean>(false);
@@ -442,20 +443,40 @@ export const QuickEntryView: React.FC = () => {
 
   const handleCategoryChange = (next: Category) => {
     setCategory(next);
-    setFundingBucket(categoryToFundingBucket(next));
+    const mapped = categoryToFundingBucket(next);
+    setFundingBucket(mapped);
+    if (mapped) {
+      setIsBucketExpanded(true);
+    }
   };
 
-  const handleBucketSelect = (nextBucket: FundingBucket | undefined) => {
-    setFundingBucket(nextBucket);
-    if (!nextBucket) {
-      if (isStashCategory(category)) {
-        setCategory('Other');
-      }
-      return;
+  const handleSelectDailyBudget = () => {
+    setFundingBucket(undefined);
+    setIsBucketExpanded(false);
+    if (isStashCategory(category)) {
+      setCategory('Other');
     }
-    const bucketMeta = FUNDING_BUCKETS.find((b) => b.id === nextBucket);
-    if (bucketMeta && !isStashCategory(category)) {
-      setCategory(bucketMeta.category);
+  };
+
+  const handleToggleOtherBuckets = () => {
+    setIsBucketExpanded((prev) => {
+      const next = !prev;
+      if (next && !fundingBucket) {
+        setFundingBucket('travel');
+        if (!isStashCategory(category)) {
+          setCategory('Travel');
+        }
+      }
+      return next;
+    });
+  };
+
+  const handlePickBucket = (bucketId: FundingBucket) => {
+    setFundingBucket(bucketId);
+    setIsBucketExpanded(true);
+    const meta = FUNDING_BUCKETS.find((b) => b.id === bucketId);
+    if (meta && !isStashCategory(category)) {
+      setCategory(meta.category);
     }
   };
 
@@ -492,6 +513,7 @@ export const QuickEntryView: React.FC = () => {
     setItemName('');
     setShareAmountStr('');
     setFundingBucket(undefined);
+    setIsBucketExpanded(false);
     setLendPerson('');
     setLendNote('');
     setLendSyncGroupId('');
@@ -513,9 +535,11 @@ export const QuickEntryView: React.FC = () => {
       vendorType: expense.vendorType,
       foodType: expense.foodType,
     });
+    const resolvedBucket = expense.fundingBucket ?? categoryToFundingBucket(normalizedCat);
     setCategory(normalizedCat);
     setPayMethod(expense.walletNeutral ? 'SomeoneElse' : ((expense.paidWith as PayMethod) ?? 'Card'));
-    setFundingBucket(expense.fundingBucket ?? categoryToFundingBucket(normalizedCat));
+    setFundingBucket(resolvedBucket);
+    setIsBucketExpanded(Boolean(resolvedBucket));
     setItemName(expense.itemName ?? '');
     setShareAmountStr('');
 
@@ -825,7 +849,7 @@ export const QuickEntryView: React.FC = () => {
               timestamp,
             });
             const latencyMs = Math.round(performance.now() - startTime);
-            const bucketNote = effectiveBucket ? ` (${effectiveBucket} stash)` : '';
+            const bucketNote = effectiveBucket ? ` (${effectiveBucket} bucket)` : '';
             setFeedback(
               dateOverride
                 ? `Logged ${formatCurrency(parsedAmount, defaultAppCurrency)}${bucketNote} for ${dateOverride}`
@@ -892,6 +916,8 @@ export const QuickEntryView: React.FC = () => {
     label: g.name as string,
     emoji: '👥',
   }));
+
+  const isOtherActive = Boolean(fundingBucket) || isBucketExpanded;
 
   return (
     <div className="w-full max-w-md mx-auto px-4 py-4 space-y-6 font-sans">
@@ -1226,39 +1252,56 @@ export const QuickEntryView: React.FC = () => {
             </div>
 
             {(payMethod === 'Cash' || payMethod === 'Card') && (
-              <div className="space-y-2">
-                <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1">
-                  Money Bucket
-                </span>
-                <div className="grid grid-cols-2 gap-1.5">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 px-1">
                   <button
                     type="button"
-                    onClick={() => handleBucketSelect(undefined)}
+                    onClick={handleSelectDailyBudget}
                     className={cn(
-                      'py-2 px-2.5 rounded-xl border text-xs font-bold text-center cursor-pointer transition-all',
-                      !fundingBucket
-                        ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                      'px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer transition-colors',
+                      !isOtherActive
+                        ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
+                        : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800'
                     )}
                   >
                     Daily Budget
                   </button>
-                  {FUNDING_BUCKETS.map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => handleBucketSelect(fundingBucket === b.id ? undefined : b.id)}
-                      className={cn(
-                        'py-2 px-2.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all truncate',
-                        fundingBucket === b.id
-                          ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
-                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                      )}
-                    >
-                      {b.label}
-                    </button>
-                  ))}
+                  <button
+                    type="button"
+                    onClick={handleToggleOtherBuckets}
+                    className={cn(
+                      'px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer transition-colors',
+                      isOtherActive
+                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                        : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800'
+                    )}
+                  >
+                    Other
+                  </button>
                 </div>
+
+                {isBucketExpanded && (
+                  <div className="grid grid-cols-2 gap-1.5 pt-1 animate-in fade-in">
+                    {FUNDING_BUCKETS.map((b) => {
+                      const active = fundingBucket === b.id;
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => handlePickBucket(b.id)}
+                          className={cn(
+                            'py-1.5 px-2.5 rounded-xl border text-[11px] font-bold text-left cursor-pointer transition-all truncate',
+                            active
+                              ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-2xs'
+                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                          )}
+                        >
+                          {b.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
