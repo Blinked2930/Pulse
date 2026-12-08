@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { X, Copy, Check, Users } from 'lucide-react';
 import type { ExpenseRecord } from '../types';
 import { useExpenses } from '../hooks/useExpenses';
+import { useTransfers } from '../hooks/useTransfers';
 import { useBudgetCycle } from '../hooks/useBudgetCycle';
 import { useCurrency } from '../hooks/useCurrency';
 import { cn } from '../utils/cn';
@@ -68,6 +69,7 @@ const flagsOf = (e: ExpenseRecord): string => {
 
 export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
   const { expenses } = useExpenses();
+  const { transfers } = useTransfers();
   const { stats, cycle, divvyRollup } = useBudgetCycle();
   const { format } = useCurrency();
   const [copied, setCopied] = useState(false);
@@ -112,6 +114,13 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
       .filter((e) => !e.deleted && (!cycle || new Date(e.timestamp).getTime() >= cycleStart))
       .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   }, [expenses, cycle, cycleStart]);
+
+  // Local transfers within cycle.
+  const transfersInCycle = useMemo(() => {
+    return transfers.filter(
+      (t) => !t.deleted && (!cycle || new Date(t.timestamp).getTime() >= cycleStart)
+    );
+  }, [transfers, cycle, cycleStart]);
 
   // Divvy contributions mirroring budget.ts's exact classification pipeline.
   const divvyAsRecords: ExpenseRecord[] = useMemo(() => {
@@ -177,7 +186,8 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
   const refunds = buckets.regular.filter((e) => e.amount < 0);
 
   const consumedIdentity = stats
-    ? stats.consumed - (sumBudget(buckets.regular) + sumBudget(buckets.noWalletSpending) + sumBudget(buckets.forgiveness))
+    ? stats.consumed -
+      (sumBudget(buckets.regular) + sumBudget(buckets.noWalletSpending) + sumBudget(buckets.forgiveness))
     : 0;
   const bigIdentity = stats ? stats.bigExpenseSpent - sumBudget(buckets.big) : 0;
   const travelIdentity = stats ? stats.travelSpent - sumBudget(buckets.travel) : 0;
@@ -187,14 +197,18 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
   const stashesIdentity =
     travelIdentity + savingsIdentity + investmentsIdentity + sharingIdentity;
 
-  // Wallet identity includes Aux accounts and Divvy wallet-moving entries.
+  // Wallet identity includes Aux accounts, cycle transfers, and Divvy wallet deltas.
   const walletIdentity = useMemo(() => {
     if (!stats || !cycle) return 0;
     const localMovedOut = localInCycle
       .filter((e) => !e.walletNeutral)
       .reduce((s, e) => s + e.amountInALL, 0);
-    const divvyMovedOut = -walletDeltaFromRollup(rollup); // walletDelta returns negative for out
-    const movedOut = localMovedOut + divvyMovedOut;
+    const divvyMovedOut = -walletDeltaFromRollup(rollup);
+    const netTransferDelta = transfersInCycle.reduce((s, t) => {
+      if (t.direction === 'BankToCash' || t.direction === 'CashToBank') return s;
+      return s;
+    }, 0);
+    const movedOut = localMovedOut + divvyMovedOut - netTransferDelta;
     const expected =
       cycle.startingRaiffeisenBalanceALL +
       (cycle.startingCashALL ?? 0) +
@@ -202,7 +216,7 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
       totalAuxAccountsALL(cycle.customAccounts) -
       movedOut;
     return stats.walletTotal - expected;
-  }, [stats, cycle, localInCycle, rollup]);
+  }, [stats, cycle, localInCycle, transfersInCycle, rollup]);
 
   const ok = (n: number) => Math.abs(n) < 2;
   const checkText = (n: number) => (ok(n) ? '✅ Match' : `❌ Off by ${format(Math.abs(n))}`);
@@ -319,12 +333,12 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
           <>
             <div>
               <SectionTitle>Free to spend (Remaining)</SectionTitle>
-              <Row label="Wallet total" value={format(stats.walletTotal)} hint="Bank + cash, from your logged entries" />
+              <Row label="Wallet total" value={format(stats.walletTotal)} hint="Bank + cash + aux accounts, from your logged entries" />
               <Row label="− Unpaid big expenses" value={format(stats.unpaidBig)} hint="Rent/bills planned but not yet logged as paid" />
               <Row label="− You owe" value={format(stats.payablesALL)} hint="Open debts you will have to pay" />
               <Row label="− Stashes held back" value={format(stats.totalEarmarked)} hint={`Travel ${format(stats.travelStashHeld)} · Savings ${format(stats.savingsHeld)} · Invest ${format(stats.investmentsHeld)} · Sharing ${format(stats.sharingHeld)}`} />
               <Row label="= Free to spend" value={format(stats.freeToSpend)} bold />
-              <Row label="+ Consumed so far" value={format(stats.consumed)} hint="Regular + no-wallet spending + forgiven debts" />
+              <Row label="+ Consumed so far" value={format(stats.consumed)} hint="Regular + no-wallet spending (incl. Divvy shares) + forgiven debts" />
               <Row label="= Cycle budget" value={format(stats.cycleBudget)} bold hint="Free to spend + spent. Drives your daily allowance" />
             </div>
 
@@ -336,7 +350,7 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
                 <Row label="Auxiliary accounts" value={format(stats.auxAccountsTotal)} />
               )}
               <Row label="= Wallet total" value={format(stats.walletTotal)} bold />
-              <Row label="Stashes (inside wallet)" value={format(stats.totalEarmarked)} hint="Informational: already part of the wallet total" />
+              <Row label="Stashes (inside wallet)" value={format(stats.totalEarmarked)} hint={`Travel ${format(stats.travelStashBalance)} · Savings ${format(stats.savingsBalance)} · Invest ${format(stats.investmentsBalance)} · Sharing ${format(stats.sharingBalance)}`} />
               <Row label="+ Owed to you" value={format(stats.receivablesALL)} />
               <Row label="- You owe" value={format(stats.payablesALL)} color="text-rose-600" />
               <Row label="= Net worth" value={format(stats.netWorthALL)} bold />
@@ -355,7 +369,7 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
               <Row label={`Reconciliations (${buckets.reconciliation.length})`} value={format(sumOut(buckets.reconciliation))} hint="Wallet corrections only. Negative = money added" />
               <Row label={`Loan origins (${buckets.debtOrigin.length})`} value={format(sumOut(buckets.debtOrigin))} hint="Money lent (+) or borrowed (−)" />
               <Row label={`Loan settlements (${buckets.debtSettlement.length})`} value={format(sumOut(buckets.debtSettlement))} hint="Repayments — not spending" />
-              <Row label={`Spent without wallet movement (${buckets.noWalletSpending.length})`} value={format(sumBudget(buckets.noWalletSpending))} hint="Written-off loans, things others paid for. Counts as spending" />
+              <Row label={`Spent without wallet movement (${buckets.noWalletSpending.length})`} value={format(sumBudget(buckets.noWalletSpending))} hint="Written-off loans, Divvy shares, things others paid for. Counts as spending" />
             </div>
 
             {rollup.expensesYouPaid.length +
