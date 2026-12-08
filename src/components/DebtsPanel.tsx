@@ -1048,7 +1048,6 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                 const currentDirection =
                   directionMap[g.key] ?? (net < 0 ? 'outflow' : 'inflow');
 
-                // Build unified feed items for this counterparty (both DebtRecords and linked counter-entries)
                 const allPersonDebts = [...g.openDebts, ...g.resolvedDebts];
                 const personDebtIds = new Set(allPersonDebts.map((d) => d.id));
                 const personSourceExpenseIds = new Set(
@@ -1135,7 +1134,9 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                         </div>
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-slate-900 truncate">{g.name}</p>
-                          <p className="text-[10px] text-slate-400">{entryText}</p>
+                          <p className="text-[10px] text-slate-400">
+                            {entryText} · {isExpanded ? 'Hide details' : 'Expand details'}
+                          </p>
                         </div>
                       </div>
 
@@ -1276,6 +1277,8 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                               <p className="text-[10px] text-slate-400 font-mono">
                                 {cg.memberCount ?? details?.members.length ?? 0} members · {grpCurrency}
                                 {recentGroupFeed.length > 0 && ` · ${recentGroupFeed.length} recent`}
+                                {' · '}
+                                {isGroupExpanded ? 'Hide details' : 'Expand details'}
                               </p>
                             </div>
                           </div>
