@@ -47,6 +47,7 @@ import {
     type BridgeGroupSummary,
 } from '../utils/divvyBridge';
 import { cn } from '../utils/cn';
+import { DebtsPanel } from './DebtsPanel';
 
 type TimeScope = 'cycle' | '30d' | 'all';
 
@@ -499,6 +500,7 @@ export const InsightsView: React.FC = () => {
     const { format } = useCurrency();
     const [timeScope, setTimeScope] = useState<TimeScope>('cycle');
     const [filters, setFilters] = useState<InsightFilters>(DEFAULT_FILTERS);
+    const [isDebtsPanelOpen, setIsDebtsPanelOpen] = useState(false);
 
     const convex = useConvex();
     const groupSummaries: BridgeGroupSummary[] =
@@ -630,7 +632,6 @@ export const InsightsView: React.FC = () => {
         [rollup, selfMemberIdByGroupId]
     );
 
-    // Match BudgetView / DivvyNetBalancesCard debt math exactly (net per person + net per Divvy group)
     const debtOverview = useMemo(() => {
         const byPerson = new Map<string, number>();
         for (const d of openDebts) {
@@ -661,6 +662,8 @@ export const InsightsView: React.FC = () => {
         const owedToMe = personalOwedToMe + sharedOwedToMe;
         const iOwe = personalIOwe + sharedIOwe;
         return {
+            peopleCount: byPerson.size,
+            groupCount: groupSummaries.length,
             personalNet: personalOwedToMe - personalIOwe,
             sharedNet: sharedOwedToMe - sharedIOwe,
             owedToMe,
@@ -771,6 +774,11 @@ export const InsightsView: React.FC = () => {
 
     return (
         <div className="w-full max-w-md mx-auto px-4 py-4 space-y-6 font-sans">
+            <DebtsPanel
+                isOpen={isDebtsPanelOpen}
+                onClose={() => setIsDebtsPanelOpen(false)}
+            />
+
             <div className="-mx-4 px-4 pt-1 pb-2">
                 <div className="flex items-center p-1 rounded-2xl bg-slate-100 border border-slate-200">
                     {SCOPES.map((s) => {
@@ -798,7 +806,10 @@ export const InsightsView: React.FC = () => {
                 <SectionTitle icon={<HandCoins className="w-3.5 h-3.5 text-slate-400" />}>
                     Debts Overview
                 </SectionTitle>
-                <Card className="space-y-3">
+                <Card
+                    onClick={() => setIsDebtsPanelOpen(true)}
+                    className="space-y-3"
+                >
                     <div className="grid grid-cols-3 gap-2 pb-3 border-b border-slate-100">
                         <div>
                             <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">I Owe</span>
@@ -822,7 +833,7 @@ export const InsightsView: React.FC = () => {
 
                     <div className="space-y-1.5 text-xs">
                         <div className="flex items-center justify-between text-slate-500">
-                            <span>Personal Debts</span>
+                            <span>Personal Debts ({debtOverview.peopleCount})</span>
                             <span className={cn('font-mono font-bold', debtOverview.personalNet >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
                                 {debtOverview.personalNet > 0 ? '+' : ''}{format(debtOverview.personalNet)}
                             </span>
@@ -830,7 +841,7 @@ export const InsightsView: React.FC = () => {
                         <div className="flex items-center justify-between text-slate-500">
                             <span className="inline-flex items-center gap-1">
                                 <Users className="w-3 h-3 text-slate-400" />
-                                Divvy Groups
+                                Divvy Groups ({debtOverview.groupCount})
                             </span>
                             <span className={cn('font-mono font-bold', debtOverview.sharedNet >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
                                 {debtOverview.sharedNet > 0 ? '+' : ''}{format(debtOverview.sharedNet)}
