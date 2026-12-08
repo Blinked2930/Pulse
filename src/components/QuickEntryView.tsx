@@ -31,7 +31,6 @@ import {
   Calculator,
   ChevronsUpDown,
   UserCheck,
-  ChevronDown,
   PiggyBank,
   TrendingUp,
 } from 'lucide-react';
@@ -69,11 +68,11 @@ type EntryMode = 'expense' | 'withdraw' | 'lend' | 'settle';
 type PayMethod = 'Cash' | 'Card' | 'SomeoneElse';
 type FundingBucket = 'travel' | 'savings' | 'investments' | 'sharing';
 
-const FUNDING_BUCKETS: ReadonlyArray<{ id: FundingBucket; label: string }> = [
-  { id: 'travel', label: 'Travel / Dream' },
-  { id: 'savings', label: 'Savings' },
-  { id: 'investments', label: 'Investments' },
-  { id: 'sharing', label: 'Sharing' },
+const FUNDING_BUCKETS: ReadonlyArray<{ id: FundingBucket; label: string; category: Category }> = [
+  { id: 'travel', label: 'Travel / Dream', category: 'Travel' },
+  { id: 'savings', label: 'Savings', category: 'Savings' },
+  { id: 'investments', label: 'Investments', category: 'Investments' },
+  { id: 'sharing', label: 'Sharing', category: 'Sharing' },
 ];
 
 const MODES: { id: EntryMode; label: string; icon: React.ReactNode }[] = [
@@ -292,7 +291,6 @@ export const QuickEntryView: React.FC = () => {
   const [category, setCategory] = useState<Category>('Groceries');
   const [payMethod, setPayMethod] = useState<PayMethod>('Cash');
   const [fundingBucket, setFundingBucket] = useState<FundingBucket | undefined>(undefined);
-  const [showOtherBuckets, setShowOtherBuckets] = useState<boolean>(false);
   const [payerName, setPayerName] = useState<string>('');
 
   const [isSplitWithFriend, setIsSplitWithFriend] = useState<boolean>(false);
@@ -436,10 +434,6 @@ export const QuickEntryView: React.FC = () => {
     [expenses, category, itemName]
   );
 
-  const applySuggestion = (s: Suggestion) => {
-    setItemName(s.name);
-  };
-
   const handleModeChange = (next: EntryMode) => {
     if (editingId) return;
     setMode(next);
@@ -448,13 +442,21 @@ export const QuickEntryView: React.FC = () => {
 
   const handleCategoryChange = (next: Category) => {
     setCategory(next);
-    const mappedBucket = categoryToFundingBucket(next);
-    setFundingBucket(mappedBucket);
-    setShowOtherBuckets(false);
+    setFundingBucket(categoryToFundingBucket(next));
   };
 
-  const handleItemNameChange = (val: string) => {
-    setItemName(val);
+  const handleBucketSelect = (nextBucket: FundingBucket | undefined) => {
+    setFundingBucket(nextBucket);
+    if (!nextBucket) {
+      if (isStashCategory(category)) {
+        setCategory('Other');
+      }
+      return;
+    }
+    const bucketMeta = FUNDING_BUCKETS.find((b) => b.id === nextBucket);
+    if (bucketMeta && !isStashCategory(category)) {
+      setCategory(bucketMeta.category);
+    }
   };
 
   const handleQuickAdd = (inc: number) => {
@@ -490,7 +492,6 @@ export const QuickEntryView: React.FC = () => {
     setItemName('');
     setShareAmountStr('');
     setFundingBucket(undefined);
-    setShowOtherBuckets(false);
     setLendPerson('');
     setLendNote('');
     setLendSyncGroupId('');
@@ -508,15 +509,13 @@ export const QuickEntryView: React.FC = () => {
     setEditingId(expense.id);
     setEditingIsDebt(Boolean(expense.debtId));
     setAmountStr(String(expense.amount));
-    setCategory(
-      normalizeCategory(expense.category, {
-        vendorType: expense.vendorType,
-        foodType: expense.foodType,
-      })
-    );
+    const normalizedCat = normalizeCategory(expense.category, {
+      vendorType: expense.vendorType,
+      foodType: expense.foodType,
+    });
+    setCategory(normalizedCat);
     setPayMethod(expense.walletNeutral ? 'SomeoneElse' : ((expense.paidWith as PayMethod) ?? 'Card'));
-    setFundingBucket(expense.fundingBucket);
-    setShowOtherBuckets(Boolean(expense.fundingBucket));
+    setFundingBucket(expense.fundingBucket ?? categoryToFundingBucket(normalizedCat));
     setItemName(expense.itemName ?? '');
     setShareAmountStr('');
 
@@ -894,8 +893,6 @@ export const QuickEntryView: React.FC = () => {
     emoji: '👥',
   }));
 
-  const selectedBucketLabel = FUNDING_BUCKETS.find((b) => b.id === fundingBucket)?.label;
-
   return (
     <div className="w-full max-w-md mx-auto px-4 py-4 space-y-6 font-sans">
       <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white border border-slate-200 shadow-xs">
@@ -1158,18 +1155,12 @@ export const QuickEntryView: React.FC = () => {
               <input
                 type="text"
                 value={itemName}
-                onChange={(e) => handleItemNameChange(e.target.value)}
+                onChange={(e) => setItemName(e.target.value)}
                 onFocus={() => setIsItemFocused(true)}
                 onBlur={() => setIsItemFocused(false)}
                 placeholder={CATEGORY_CONFIG[category]?.itemPlaceholder || CATEGORY_CONFIG.Other.itemPlaceholder}
-                list="pulse-item-names"
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:bg-white transition-colors"
               />
-              <datalist id="pulse-item-names">
-                {itemSuggestions.map((s) => (
-                  <option key={s.name} value={s.name} />
-                ))}
-              </datalist>
               {itemSuggestions.length > 0 && (isItemFocused || itemName.length === 0) && (
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   {itemSuggestions.map((s) => (
@@ -1177,7 +1168,7 @@ export const QuickEntryView: React.FC = () => {
                       key={s.name}
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => applySuggestion(s)}
+                      onClick={() => setItemName(s.name)}
                       className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer transition-colors"
                     >
                       {s.name}
@@ -1191,48 +1182,46 @@ export const QuickEntryView: React.FC = () => {
               <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-2">
                 Paid With
               </span>
-              <div className="flex justify-center">
-                <div className="inline-flex w-full p-1 rounded-2xl bg-slate-100 border border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => setPayMethod('Cash')}
-                    className={cn(
-                      'flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
-                      payMethod === 'Cash'
-                        ? 'bg-white text-teal-700 shadow-xs font-bold'
-                        : 'text-slate-400 hover:text-slate-600'
-                    )}
-                  >
-                    <Banknote className="w-3.5 h-3.5" />
-                    Cash
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPayMethod('Card')}
-                    className={cn(
-                      'flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
-                      payMethod === 'Card'
-                        ? 'bg-white text-rose-700 shadow-xs font-bold'
-                        : 'text-slate-400 hover:text-slate-600'
-                    )}
-                  >
-                    <CreditCard className="w-3.5 h-3.5" />
-                    Bank
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPayMethod('SomeoneElse')}
-                    className={cn(
-                      'flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
-                      payMethod === 'SomeoneElse'
-                        ? 'bg-white text-emerald-700 shadow-xs font-bold'
-                        : 'text-slate-400 hover:text-slate-600'
-                    )}
-                  >
-                    <Handshake className="w-3.5 h-3.5" />
-                    Someone Else
-                  </button>
-                </div>
+              <div className="inline-flex w-full p-1 rounded-2xl bg-slate-100 border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setPayMethod('Cash')}
+                  className={cn(
+                    'flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
+                    payMethod === 'Cash'
+                      ? 'bg-white text-teal-700 shadow-xs font-bold'
+                      : 'text-slate-400 hover:text-slate-600'
+                  )}
+                >
+                  <Banknote className="w-3.5 h-3.5" />
+                  Cash
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPayMethod('Card')}
+                  className={cn(
+                    'flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
+                    payMethod === 'Card'
+                      ? 'bg-white text-rose-700 shadow-xs font-bold'
+                      : 'text-slate-400 hover:text-slate-600'
+                  )}
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  Bank
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPayMethod('SomeoneElse')}
+                  className={cn(
+                    'flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
+                    payMethod === 'SomeoneElse'
+                      ? 'bg-white text-emerald-700 shadow-xs font-bold'
+                      : 'text-slate-400 hover:text-slate-600'
+                  )}
+                >
+                  <Handshake className="w-3.5 h-3.5" />
+                  Someone Else
+                </button>
               </div>
             </div>
 
@@ -1244,63 +1233,32 @@ export const QuickEntryView: React.FC = () => {
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      setFundingBucket(undefined);
-                      setShowOtherBuckets(false);
-                      if (isStashCategory(category)) {
-                        setCategory('Other');
-                      }
-                    }}
+                    onClick={() => handleBucketSelect(undefined)}
                     className={cn(
-                      'py-2 px-3 rounded-xl border text-xs font-bold text-center cursor-pointer transition-all',
-                      !fundingBucket && !showOtherBuckets
+                      'py-2 px-2.5 rounded-xl border text-xs font-bold text-center cursor-pointer transition-all',
+                      !fundingBucket
                         ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
                         : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                     )}
                   >
                     Daily Budget
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowOtherBuckets((prev) => !prev)}
-                    className={cn(
-                      'py-2 px-3 rounded-xl border text-xs font-bold text-center cursor-pointer transition-all flex items-center justify-center gap-1',
-                      fundingBucket || showOtherBuckets
-                        ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                    )}
-                  >
-                    <span className="truncate">
-                      {selectedBucketLabel ? `Stash: ${selectedBucketLabel}` : 'Stash Bucket'}
-                    </span>
-                    <ChevronDown
+                  {FUNDING_BUCKETS.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => handleBucketSelect(fundingBucket === b.id ? undefined : b.id)}
                       className={cn(
-                        'w-3.5 h-3.5 shrink-0 transition-transform',
-                        showOtherBuckets && 'rotate-180'
+                        'py-2 px-2.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all truncate',
+                        fundingBucket === b.id
+                          ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                       )}
-                    />
-                  </button>
+                    >
+                      {b.label}
+                    </button>
+                  ))}
                 </div>
-
-                {showOtherBuckets && (
-                  <div className="grid grid-cols-2 gap-1.5 pt-0.5 animate-in fade-in">
-                    {FUNDING_BUCKETS.map((b) => (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => setFundingBucket(fundingBucket === b.id ? undefined : b.id)}
-                        className={cn(
-                          'py-2 px-2.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all',
-                          fundingBucket === b.id
-                            ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                        )}
-                      >
-                        {b.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
             )}
 
@@ -1385,14 +1343,8 @@ export const QuickEntryView: React.FC = () => {
                             value={friendName}
                             onChange={(e) => setFriendName(e.target.value)}
                             placeholder="Person Name"
-                            list="pulse-friend-names"
                             className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500"
                           />
-                          <datalist id="pulse-friend-names">
-                            {lendSuggestions.map((p) => (
-                              <option key={p} value={p} />
-                            ))}
-                          </datalist>
                           <SuggestionChips
                             options={lendSuggestions}
                             value={friendName}
@@ -1493,14 +1445,8 @@ export const QuickEntryView: React.FC = () => {
                     value={payerName}
                     onChange={(e) => setPayerName(e.target.value)}
                     placeholder="Payer Name"
-                    list="pulse-payer-names"
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500"
                   />
-                  <datalist id="pulse-payer-names">
-                    {lendSuggestions.map((p) => (
-                      <option key={p} value={p} />
-                    ))}
-                  </datalist>
                   <SuggestionChips
                     options={lendSuggestions}
                     value={payerName}
@@ -1685,14 +1631,8 @@ export const QuickEntryView: React.FC = () => {
                     value={lendPerson}
                     onChange={(e) => setLendPerson(e.target.value)}
                     placeholder="Name"
-                    list="pulse-lend-persons"
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:bg-white"
                   />
-                  <datalist id="pulse-lend-persons">
-                    {lendSuggestions.map((p) => (
-                      <option key={p} value={p} />
-                    ))}
-                  </datalist>
                   <SuggestionChips
                     options={lendSuggestions}
                     value={lendPerson}
