@@ -975,7 +975,7 @@ export const BudgetView: React.FC = () => {
   }
 
   if (formMode === 'next') {
-    const newStashALL = stats.travelStashBalance + stats.projectedSurplus;
+    const newStashALL = stats.dreamsBalance + stats.projectedSurplus;
     return (
       <div className="w-full max-w-md mx-auto px-3 sm:px-4 py-4 font-sans">
         <CycleForm
@@ -996,9 +996,9 @@ export const BudgetView: React.FC = () => {
             startingCash: formatInputFromALL(stats.estimatedCashBalance),
             extraCash: '0',
             travelStash: formatInputFromALL(newStashALL),
-            savings: formatInputFromALL(bucketBalances.savings),
-            investments: formatInputFromALL(bucketBalances.investments),
-            sharing: formatInputFromALL(bucketBalances.sharing),
+            savings: formatInputFromALL(stats.savingsBalance),
+            investments: formatInputFromALL(stats.investmentsBalance),
+            sharing: formatInputFromALL(stats.sharingBalance),
             plannedBig: formatInputFromALL(cycle.plannedBigExpensesALL ?? 0),
           }}
           onSubmit={saveCycle('next')}

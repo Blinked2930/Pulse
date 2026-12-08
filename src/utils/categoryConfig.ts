@@ -48,11 +48,9 @@ export function normalizeCategory(
     const trimmed = raw.trim();
     if (!trimmed) return 'Other';
 
-    // 1. Exact canonical match (case-insensitive)
     const exact = CATEGORIES.find((c) => c.toLowerCase() === trimmed.toLowerCase());
     if (exact) return exact;
 
-    // 2. Legacy & cross-app keyword fallbacks
     const s = trimmed.toLowerCase();
     if (s.includes('grocer') || s.includes('supermarket') || s.includes('pazar')) {
         return 'Groceries';
@@ -162,6 +160,12 @@ export function getSubcategories(category: Category): string[] {
             return ['Drinks / Bar', 'Cinema', 'Concert', 'Sports', 'Hobby'];
         case 'Travel':
             return ['Accommodation', 'Flight / Train', 'Activity', 'Trip Food'];
+        case 'Savings':
+            return ['Emergency Fund', 'Goal Reserve', 'Buffer'];
+        case 'Investments':
+            return ['ETFs / Index', 'Stocks', 'Crypto', 'Retirement'];
+        case 'Sharing':
+            return ['Gifts', 'Family / Friends', 'Charity / Donations'];
         default:
             return [];
     }
