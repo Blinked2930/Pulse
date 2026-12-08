@@ -70,13 +70,6 @@ import { cn } from '../utils/cn';
 type EntryMode = 'expense' | 'withdraw' | 'lend' | 'settle';
 type PayMethod = 'Cash' | 'Card' | 'SomeoneElse';
 
-const FUNDING_BUCKETS: ReadonlyArray<{ id: FundingBucket; label: string; category: Category }> = [
-  { id: 'travel', label: 'Travel / Dream', category: 'Travel' },
-  { id: 'savings', label: 'Savings', category: 'Savings' },
-  { id: 'investments', label: 'Investments', category: 'Investments' },
-  { id: 'sharing', label: 'Sharing', category: 'Sharing' },
-];
-
 const MODES: { id: EntryMode; label: string; icon: React.ReactNode }[] = [
   { id: 'expense', label: 'Expense', icon: <Zap className="w-3.5 h-3.5" /> },
   { id: 'withdraw', label: 'Withdraw', icon: <ArrowLeftRight className="w-3.5 h-3.5" /> },
@@ -296,7 +289,6 @@ export const QuickEntryView: React.FC = () => {
   const [payMethod, setPayMethod] = useState<PayMethod>('Cash');
   const [fundingBucket, setFundingBucket] = useState<FundingBucket | undefined>(undefined);
   const [hasManualBucketOverride, setHasManualBucketOverride] = useState<boolean>(false);
-  const [isBucketExpanded, setIsBucketExpanded] = useState<boolean>(false);
   const [payerName, setPayerName] = useState<string>('');
 
   const [isSplitWithFriend, setIsSplitWithFriend] = useState<boolean>(false);
@@ -352,11 +344,6 @@ export const QuickEntryView: React.FC = () => {
     const ruleBucket = getDefaultBucketForDate(cycle?.bucketRules, activeEntryDate);
     if (ruleBucket) {
       setFundingBucket(ruleBucket);
-      setIsBucketExpanded(true);
-      const meta = FUNDING_BUCKETS.find((b) => b.id === ruleBucket);
-      if (meta) {
-        setCategory(meta.category);
-      }
     }
   }, [cycle?.bucketRules, activeEntryDate, editingId, hasManualBucketOverride]);
 
@@ -454,6 +441,8 @@ export const QuickEntryView: React.FC = () => {
     [expenses, category, itemName]
   );
 
+  const isOtherActive = Boolean(fundingBucket) || isStashCategory(category);
+
   const handleModeChange = (next: EntryMode) => {
     if (editingId) return;
     setMode(next);
@@ -462,44 +451,25 @@ export const QuickEntryView: React.FC = () => {
 
   const handleCategoryChange = (next: Category) => {
     setCategory(next);
-    const mapped = categoryToFundingBucket(next);
     setHasManualBucketOverride(true);
-    setFundingBucket(mapped);
-    setIsBucketExpanded(Boolean(mapped));
+    setFundingBucket(categoryToFundingBucket(next));
   };
 
   const handleSelectDailyBudget = () => {
     setHasManualBucketOverride(true);
     setFundingBucket(undefined);
-    setIsBucketExpanded(false);
     if (isStashCategory(category)) {
       setCategory('Other');
     }
   };
 
-  const handleToggleOtherBuckets = () => {
-    setIsBucketExpanded((prev) => {
-      const next = !prev;
-      if (next && !fundingBucket) {
-        const defaultBucket: FundingBucket = 'travel';
-        const meta = FUNDING_BUCKETS.find((b) => b.id === defaultBucket);
-        setHasManualBucketOverride(true);
-        setFundingBucket(defaultBucket);
-        if (meta) {
-          setCategory(meta.category);
-        }
-      }
-      return next;
-    });
-  };
-
-  const handlePickBucket = (bucketId: FundingBucket) => {
-    const meta = FUNDING_BUCKETS.find((b) => b.id === bucketId);
+  const handleSelectOtherStash = () => {
     setHasManualBucketOverride(true);
-    setFundingBucket(bucketId);
-    setIsBucketExpanded(true);
-    if (meta) {
-      setCategory(meta.category);
+    if (!isStashCategory(category)) {
+      setCategory('Travel');
+      setFundingBucket('travel');
+    } else {
+      setFundingBucket(categoryToFundingBucket(category));
     }
   };
 
@@ -537,13 +507,7 @@ export const QuickEntryView: React.FC = () => {
     setHasManualBucketOverride(false);
     const ruleBucket = getDefaultBucketForDate(cycle?.bucketRules, activeEntryDate);
     setFundingBucket(ruleBucket);
-    setIsBucketExpanded(Boolean(ruleBucket));
-    if (ruleBucket) {
-      const meta = FUNDING_BUCKETS.find((b) => b.id === ruleBucket);
-      setCategory(meta ? meta.category : 'Other');
-    } else {
-      setCategory('Groceries');
-    }
+    setCategory('Groceries');
     setLendPerson('');
     setLendNote('');
     setLendSyncGroupId('');
@@ -565,12 +529,10 @@ export const QuickEntryView: React.FC = () => {
       vendorType: expense.vendorType,
       foodType: expense.foodType,
     });
-    const resolvedBucket = expense.fundingBucket ?? categoryToFundingBucket(normalizedCat);
     setCategory(normalizedCat);
     setPayMethod(expense.walletNeutral ? 'SomeoneElse' : ((expense.paidWith as PayMethod) ?? 'Card'));
     setHasManualBucketOverride(true);
-    setFundingBucket(resolvedBucket);
-    setIsBucketExpanded(Boolean(resolvedBucket));
+    setFundingBucket(expense.fundingBucket ?? categoryToFundingBucket(normalizedCat));
     setItemName(expense.itemName ?? '');
     setShareAmountStr('');
 
@@ -970,8 +932,6 @@ export const QuickEntryView: React.FC = () => {
     emoji: '👥',
   }));
 
-  const isOtherActive = Boolean(fundingBucket) || isBucketExpanded;
-
   return (
     <div className="w-full max-w-md mx-auto px-4 py-4 space-y-6 font-sans">
       <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white border border-slate-200 shadow-xs">
@@ -1305,56 +1265,31 @@ export const QuickEntryView: React.FC = () => {
             </div>
 
             {(payMethod === 'Cash' || payMethod === 'Card') && (
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5 px-1">
-                  <button
-                    type="button"
-                    onClick={handleSelectDailyBudget}
-                    className={cn(
-                      'px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer transition-colors',
-                      !isOtherActive
-                        ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
-                        : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800'
-                    )}
-                  >
-                    Daily Budget
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleToggleOtherBuckets}
-                    className={cn(
-                      'px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer transition-colors',
-                      isOtherActive
-                        ? 'bg-emerald-600 border-emerald-600 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800'
-                    )}
-                  >
-                    Other
-                  </button>
-                </div>
-
-                {isBucketExpanded && (
-                  <div className="grid grid-cols-2 gap-1.5 pt-1 animate-in fade-in">
-                    {FUNDING_BUCKETS.map((b) => {
-                      const active = fundingBucket === b.id;
-                      return (
-                        <button
-                          key={b.id}
-                          type="button"
-                          onClick={() => handlePickBucket(b.id)}
-                          className={cn(
-                            'py-1.5 px-2.5 rounded-xl border text-[11px] font-bold text-left cursor-pointer transition-all truncate',
-                            active
-                              ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-2xs'
-                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                          )}
-                        >
-                          {b.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+              <div className="flex items-center gap-1.5 px-1">
+                <button
+                  type="button"
+                  onClick={handleSelectDailyBudget}
+                  className={cn(
+                    'px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer transition-colors',
+                    !isOtherActive
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
+                      : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800'
+                  )}
+                >
+                  Daily Budget
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSelectOtherStash}
+                  className={cn(
+                    'px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer transition-colors',
+                    isOtherActive
+                      ? 'bg-emerald-600 border-emerald-600 text-white'
+                      : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800'
+                  )}
+                >
+                  Other
+                </button>
               </div>
             )}
 
@@ -1511,7 +1446,7 @@ export const QuickEntryView: React.FC = () => {
                           <span className="font-bold">Hits Your Daily Budget:</span>
                           <span className="font-mono font-extrabold">
                             {formatCurrency(
-                              fundingBucket ? 0 : Math.max(0, parsedAmount - friendShareAmount),
+                              isOtherActive ? 0 : Math.max(0, parsedAmount - friendShareAmount),
                               defaultAppCurrency
                             )}
                           </span>
