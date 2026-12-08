@@ -42,6 +42,7 @@ import {
   type TransferDirection,
   type DebtDirection,
   type ExpenseRecord,
+  type FundingBucket,
 } from '../types';
 import { RecentTransactions } from './RecentTransactions';
 import { DebtsPanel } from './DebtsPanel';
@@ -52,6 +53,7 @@ import {
   addDebt,
   updateDebt,
   settleDebtCash,
+  saveBudgetCycle,
   db,
 } from '../db';
 import { useExpenses } from '../hooks/useExpenses';
@@ -62,11 +64,11 @@ import { useCurrency } from '../hooks/useCurrency';
 import { convertToALL, convertFromALL, formatCurrency, evaluateAmountExpression } from '../utils/currency';
 import { dateToNoonISO, toDateInputValue } from '../utils/budget';
 import { CATEGORY_CONFIG, categoryToFundingBucket, isStashCategory, normalizeCategory } from '../utils/categoryConfig';
+import { getDefaultBucketForDate, resolveBucketForDate } from '../utils/bucketRules';
 import { cn } from '../utils/cn';
 
 type EntryMode = 'expense' | 'withdraw' | 'lend' | 'settle';
 type PayMethod = 'Cash' | 'Card' | 'SomeoneElse';
-type FundingBucket = 'travel' | 'savings' | 'investments' | 'sharing';
 
 const FUNDING_BUCKETS: ReadonlyArray<{ id: FundingBucket; label: string; category: Category }> = [
   { id: 'travel', label: 'Travel / Dream', category: 'Travel' },
@@ -278,12 +280,14 @@ export const QuickEntryView: React.FC = () => {
   const { expenses } = useExpenses();
   const { transfers } = useTransfers();
   const { openDebts, debts } = useDebts();
-  const { stats } = useBudgetCycle();
+  const { cycle, stats } = useBudgetCycle();
   const { currency: defaultAppCurrency, format } = useCurrency();
 
   const convex = useConvex();
   const convexGroups = useQuery((api as any).groups?.getMyGroups || (api as any).groups?.listGroups, {}) || [];
   const addConvexExpense = useMutation((api as any).groups?.addExpense || (api as any).groups?.addGroupExpense);
+
+  const todayStr = toDateInputValue(new Date());
 
   const [amountStr, setAmountStr] = useState<string>('');
   const [mode, setMode] = useState<EntryMode>('expense');
@@ -291,6 +295,7 @@ export const QuickEntryView: React.FC = () => {
   const [category, setCategory] = useState<Category>('Groceries');
   const [payMethod, setPayMethod] = useState<PayMethod>('Cash');
   const [fundingBucket, setFundingBucket] = useState<FundingBucket | undefined>(undefined);
+  const [hasManualBucketOverride, setHasManualBucketOverride] = useState<boolean>(false);
   const [isBucketExpanded, setIsBucketExpanded] = useState<boolean>(false);
   const [payerName, setPayerName] = useState<string>('');
 
@@ -302,7 +307,6 @@ export const QuickEntryView: React.FC = () => {
   const [lendSyncGroupId, setLendSyncGroupId] = useState<string>('');
 
   const [dateOverride, setDateOverride] = useState<string | null>(null);
-  const todayStr = toDateInputValue(new Date());
 
   const [itemName, setItemName] = useState<string>('');
   const [isItemFocused, setIsItemFocused] = useState(false);
@@ -326,6 +330,8 @@ export const QuickEntryView: React.FC = () => {
   const inputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
+  const activeEntryDate = dateOverride ?? todayStr;
+
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
@@ -340,6 +346,19 @@ export const QuickEntryView: React.FC = () => {
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  useEffect(() => {
+    if (editingId || hasManualBucketOverride) return;
+    const ruleBucket = getDefaultBucketForDate(cycle?.bucketRules, activeEntryDate);
+    if (ruleBucket) {
+      setFundingBucket(ruleBucket);
+      setIsBucketExpanded(true);
+      const meta = FUNDING_BUCKETS.find((b) => b.id === ruleBucket);
+      if (meta && !isStashCategory(category)) {
+        setCategory(meta.category);
+      }
+    }
+  }, [cycle?.bucketRules, activeEntryDate, editingId, hasManualBucketOverride, category]);
 
   const splitGroupDetails = useQuery(
     (api as any).groups?.getGroupDetails,
@@ -444,6 +463,7 @@ export const QuickEntryView: React.FC = () => {
   const handleCategoryChange = (next: Category) => {
     setCategory(next);
     const mapped = categoryToFundingBucket(next);
+    setHasManualBucketOverride(true);
     setFundingBucket(mapped);
     if (mapped) {
       setIsBucketExpanded(true);
@@ -451,6 +471,7 @@ export const QuickEntryView: React.FC = () => {
   };
 
   const handleSelectDailyBudget = () => {
+    setHasManualBucketOverride(true);
     setFundingBucket(undefined);
     setIsBucketExpanded(false);
     if (isStashCategory(category)) {
@@ -462,6 +483,7 @@ export const QuickEntryView: React.FC = () => {
     setIsBucketExpanded((prev) => {
       const next = !prev;
       if (next && !fundingBucket) {
+        setHasManualBucketOverride(true);
         setFundingBucket('travel');
         if (!isStashCategory(category)) {
           setCategory('Travel');
@@ -472,6 +494,7 @@ export const QuickEntryView: React.FC = () => {
   };
 
   const handlePickBucket = (bucketId: FundingBucket) => {
+    setHasManualBucketOverride(true);
     setFundingBucket(bucketId);
     setIsBucketExpanded(true);
     const meta = FUNDING_BUCKETS.find((b) => b.id === bucketId);
@@ -512,8 +535,10 @@ export const QuickEntryView: React.FC = () => {
     setCategory('Groceries');
     setItemName('');
     setShareAmountStr('');
-    setFundingBucket(undefined);
-    setIsBucketExpanded(false);
+    setHasManualBucketOverride(false);
+    const ruleBucket = getDefaultBucketForDate(cycle?.bucketRules, activeEntryDate);
+    setFundingBucket(ruleBucket);
+    setIsBucketExpanded(Boolean(ruleBucket));
     setLendPerson('');
     setLendNote('');
     setLendSyncGroupId('');
@@ -538,6 +563,7 @@ export const QuickEntryView: React.FC = () => {
     const resolvedBucket = expense.fundingBucket ?? categoryToFundingBucket(normalizedCat);
     setCategory(normalizedCat);
     setPayMethod(expense.walletNeutral ? 'SomeoneElse' : ((expense.paidWith as PayMethod) ?? 'Card'));
+    setHasManualBucketOverride(true);
     setFundingBucket(resolvedBucket);
     setIsBucketExpanded(Boolean(resolvedBucket));
     setItemName(expense.itemName ?? '');
@@ -711,6 +737,21 @@ export const QuickEntryView: React.FC = () => {
     }
   };
 
+  const applyTimeWindowRuleIfNeeded = async (): Promise<string> => {
+    if (!cycle) return '';
+    const resolved = resolveBucketForDate(cycle.bucketRules, activeEntryDate);
+    if (!resolved) return '';
+
+    if (resolved.didStampStart) {
+      await saveBudgetCycle({
+        ...cycle,
+        bucketRules: resolved.updatedRules,
+      });
+    }
+
+    return resolved.didStampStart ? ` · ${resolved.bucket} window started` : '';
+  };
+
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!isValid) {
@@ -732,7 +773,12 @@ export const QuickEntryView: React.FC = () => {
           ? Math.max(0, parsedAmount - friendShareAmount)
           : parsedAmount;
 
-        const effectiveBucket = fundingBucket ?? categoryToFundingBucket(category);
+        const effectiveBucket =
+          fundingBucket ??
+          (!editingId && !hasManualBucketOverride
+            ? getDefaultBucketForDate(cycle?.bucketRules, activeEntryDate)
+            : undefined) ??
+          categoryToFundingBucket(category);
         const isStash = Boolean(effectiveBucket) || isStashCategory(category);
 
         const baseData = {
@@ -783,6 +829,8 @@ export const QuickEntryView: React.FC = () => {
           const latencyMs = Math.round(performance.now() - startTime);
           setFeedback(`Updated expense in ${latencyMs}ms ⚡`);
         } else {
+          const ruleNote = await applyTimeWindowRuleIfNeeded();
+
           if (payMethod === 'SomeoneElse') {
             const myShareALLVal = hasShare ? normalizedShareALL : normalizedALL;
             const myShareDisplayVal = hasShare ? shareAmount : parsedAmount;
@@ -800,7 +848,7 @@ export const QuickEntryView: React.FC = () => {
             });
             const latencyMs = Math.round(performance.now() - startTime);
             setFeedback(
-              `Logged ${formatCurrency(myShareDisplayVal, defaultAppCurrency)} owed to ${payerName} in ${latencyMs}ms ⚡`
+              `Logged ${formatCurrency(myShareDisplayVal, defaultAppCurrency)} owed to ${payerName}${ruleNote} in ${latencyMs}ms ⚡`
             );
           } else if (isSplitWithFriend && friendName.trim() && friendShareAmount > 0) {
             const debt = await addDebt({
@@ -838,7 +886,7 @@ export const QuickEntryView: React.FC = () => {
 
             const latencyMs = Math.round(performance.now() - startTime);
             setFeedback(
-              `Logged ${formatCurrency(parsedAmount, defaultAppCurrency)} (${formatCurrency(myShareDisplay, defaultAppCurrency)} for you, ${formatCurrency(friendShareAmount, defaultAppCurrency)} owed by ${friendName})${mirrorSuffix} in ${latencyMs}ms ⚡`
+              `Logged ${formatCurrency(parsedAmount, defaultAppCurrency)} (${formatCurrency(myShareDisplay, defaultAppCurrency)} for you, ${formatCurrency(friendShareAmount, defaultAppCurrency)} owed by ${friendName})${mirrorSuffix}${ruleNote} in ${latencyMs}ms ⚡`
             );
           } else {
             await addExpense({
@@ -852,8 +900,8 @@ export const QuickEntryView: React.FC = () => {
             const bucketNote = effectiveBucket ? ` (${effectiveBucket} bucket)` : '';
             setFeedback(
               dateOverride
-                ? `Logged ${formatCurrency(parsedAmount, defaultAppCurrency)}${bucketNote} for ${dateOverride}`
-                : `Logged ${formatCurrency(parsedAmount, defaultAppCurrency)}${bucketNote} in ${latencyMs}ms ⚡`
+                ? `Logged ${formatCurrency(parsedAmount, defaultAppCurrency)}${bucketNote} for ${dateOverride}${ruleNote}`
+                : `Logged ${formatCurrency(parsedAmount, defaultAppCurrency)}${bucketNote}${ruleNote} in ${latencyMs}ms ⚡`
             );
           }
         }

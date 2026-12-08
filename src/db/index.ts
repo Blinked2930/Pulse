@@ -1,6 +1,7 @@
 // src/db/index.ts
 import Dexie, { type Table } from 'dexie';
 import type {
+  BucketAutoRule,
   BudgetCycle,
   Category,
   Currency,
@@ -91,6 +92,7 @@ export interface RemoteBudgetCycle {
   investmentsALL?: number;
   sharingALL?: number;
   plannedBigExpensesALL?: number;
+  bucketRules?: BucketAutoRule[];
   customAccounts?: CustomAccount[];
   updatedAt?: string;
   deleted?: boolean;
@@ -881,6 +883,7 @@ export async function applyRemoteBudgetCycles(remote: RemoteBudgetCycle[]): Prom
         investmentsALL: r.investmentsALL,
         sharingALL: r.sharingALL,
         plannedBigExpensesALL: r.plannedBigExpensesALL,
+        bucketRules: r.bucketRules,
         customAccounts: r.customAccounts,
         updatedAt: remoteUpdatedAt,
         deleted: r.deleted,

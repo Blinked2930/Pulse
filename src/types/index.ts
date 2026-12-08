@@ -18,6 +18,16 @@ export type Category =
 
 export type FundingBucket = 'travel' | 'savings' | 'investments' | 'sharing';
 
+export interface BucketAutoRule {
+  id: string;
+  bucket: FundingBucket;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  /** Automatically stamped on the date an entry is first logged within the window. */
+  effectiveStartDate?: string; // YYYY-MM-DD
+  enabled: boolean;
+}
+
 export type VendorType =
   | 'Pazar'
   | 'Supermarket'
@@ -177,6 +187,9 @@ export interface BudgetCycle {
    * reflects reality from day one.
    */
   plannedBigExpensesALL?: number;
+
+  /** Time-window rules that auto-assign a bucket when entries are logged. */
+  bucketRules?: BucketAutoRule[];
 
   customAccounts?: CustomAccount[];
   isSynced?: boolean;
