@@ -354,11 +354,11 @@ export const QuickEntryView: React.FC = () => {
       setFundingBucket(ruleBucket);
       setIsBucketExpanded(true);
       const meta = FUNDING_BUCKETS.find((b) => b.id === ruleBucket);
-      if (meta && !isStashCategory(category)) {
+      if (meta) {
         setCategory(meta.category);
       }
     }
-  }, [cycle?.bucketRules, activeEntryDate, editingId, hasManualBucketOverride, category]);
+  }, [cycle?.bucketRules, activeEntryDate, editingId, hasManualBucketOverride]);
 
   const splitGroupDetails = useQuery(
     (api as any).groups?.getGroupDetails,
@@ -465,9 +465,7 @@ export const QuickEntryView: React.FC = () => {
     const mapped = categoryToFundingBucket(next);
     setHasManualBucketOverride(true);
     setFundingBucket(mapped);
-    if (mapped) {
-      setIsBucketExpanded(true);
-    }
+    setIsBucketExpanded(Boolean(mapped));
   };
 
   const handleSelectDailyBudget = () => {
@@ -483,10 +481,12 @@ export const QuickEntryView: React.FC = () => {
     setIsBucketExpanded((prev) => {
       const next = !prev;
       if (next && !fundingBucket) {
+        const defaultBucket: FundingBucket = 'travel';
+        const meta = FUNDING_BUCKETS.find((b) => b.id === defaultBucket);
         setHasManualBucketOverride(true);
-        setFundingBucket('travel');
-        if (!isStashCategory(category)) {
-          setCategory('Travel');
+        setFundingBucket(defaultBucket);
+        if (meta) {
+          setCategory(meta.category);
         }
       }
       return next;
@@ -494,11 +494,11 @@ export const QuickEntryView: React.FC = () => {
   };
 
   const handlePickBucket = (bucketId: FundingBucket) => {
+    const meta = FUNDING_BUCKETS.find((b) => b.id === bucketId);
     setHasManualBucketOverride(true);
     setFundingBucket(bucketId);
     setIsBucketExpanded(true);
-    const meta = FUNDING_BUCKETS.find((b) => b.id === bucketId);
-    if (meta && !isStashCategory(category)) {
+    if (meta) {
       setCategory(meta.category);
     }
   };
@@ -532,13 +532,18 @@ export const QuickEntryView: React.FC = () => {
 
   const handleResetForm = () => {
     setAmountStr('');
-    setCategory('Groceries');
     setItemName('');
     setShareAmountStr('');
     setHasManualBucketOverride(false);
     const ruleBucket = getDefaultBucketForDate(cycle?.bucketRules, activeEntryDate);
     setFundingBucket(ruleBucket);
     setIsBucketExpanded(Boolean(ruleBucket));
+    if (ruleBucket) {
+      const meta = FUNDING_BUCKETS.find((b) => b.id === ruleBucket);
+      setCategory(meta ? meta.category : 'Other');
+    } else {
+      setCategory('Groceries');
+    }
     setLendPerson('');
     setLendNote('');
     setLendSyncGroupId('');
