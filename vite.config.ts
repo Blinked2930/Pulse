@@ -12,6 +12,8 @@ export default defineConfig({
     VitePWA({
       // New deployments install in the background and take over automatically
       registerType: 'autoUpdate',
+      // Registered in src/appUpdates.ts, which also handles checking and reloading
+      injectRegister: false,
       includeAssets: ['apple-touch-icon.png'],
       manifest: {
         name: 'Pulse — Offline Budget & Expense Tracker',
