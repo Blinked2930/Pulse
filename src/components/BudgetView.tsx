@@ -221,7 +221,8 @@ const BucketRulesManager: React.FC<{
           </div>
 
           <p className="text-[10px] text-slate-400 leading-snug">
-            New entries in this window use this bucket, from the first day you log something.
+            New entries in this window use this bucket, from the first day you log something. Your
+            share of Divvy expenses dated in the window counts too, while the rule is on.
           </p>
 
           {formError && <p className="text-[10px] text-rose-600 font-semibold">{formError}</p>}

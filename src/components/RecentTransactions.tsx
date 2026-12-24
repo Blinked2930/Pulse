@@ -279,7 +279,8 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({
     const remoteExpenses: MergedItem[] = convexActivity
       .filter((a: any) => {
         if (a.type === 'settlement') return a.involvesYou !== false;
-        return a.syncToPulse !== false;
+        // The payer can leave an expense out of their own Pulse; your share still counts.
+        return a.syncToPulse !== false || (a.youPaid === false && (a.myShareALL ?? 0) > 0);
       })
       .map((a: any) => {
         if (a.type === 'settlement') {

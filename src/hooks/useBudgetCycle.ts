@@ -70,6 +70,7 @@ export function useBudgetCycle() {
             clerkUserId: user?.id ?? 'anonymous',
             displayNames,
             customAccounts: cycle.customAccounts,
+            bucketRules: cycle.bucketRules,
         });
     }, [cycle, myGroups, allGroupDetails, user?.id, user?.fullName, user?.firstName, user?.username]);
 

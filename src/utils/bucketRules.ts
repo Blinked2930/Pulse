@@ -38,6 +38,20 @@ export function getDefaultBucketForDate(
 }
 
 /**
+ * Bucket for a Divvy expense dated `entryDate`: any day in an enabled window counts.
+ * `effectiveStartDate` is ignored, since it marks the first entry logged in Pulse and
+ * a shared expense may come before that.
+ */
+export function getWindowBucketForDate(
+  rules: BucketAutoRule[] | undefined,
+  entryDate: string
+): FundingBucket | undefined {
+  return rules?.find(
+    (r) => r.enabled && r.startDate && r.endDate && entryDate >= r.startDate && entryDate <= r.endDate
+  )?.bucket;
+}
+
+/**
  * Resolves a matching rule for `entryDate` (YYYY-MM-DD) within `[startDate, endDate]`.
  * If `effectiveStartDate` hasn't been stamped yet, stamps it to `entryDate` so the
  * active period starts automatically on the day an entry is logged within the window.

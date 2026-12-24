@@ -1,5 +1,6 @@
 // src/utils/divvyBridge.ts
 import {
+  type BucketAutoRule,
   type Category,
   type CustomAccount,
   DEFAULT_EXCHANGE_RATES,
@@ -10,6 +11,8 @@ import {
   VENDORS,
   type VendorType,
 } from '../types';
+import { getWindowBucketForDate } from './bucketRules';
+import { toDateInputValue } from './budget';
 import { normalizeCategory, categoryToFundingBucket } from './categoryConfig';
 
 export type FundingBucket = 'travel' | 'savings' | 'investments' | 'sharing';
@@ -239,6 +242,8 @@ interface RollupInput {
   clerkUserId: string | null | undefined;
   displayNames: string[];
   customAccounts?: CustomAccount[];
+  /** Date windows that send everything logged in them to a bucket. */
+  bucketRules?: BucketAutoRule[];
   rates?: ExchangeRates;
 }
 
@@ -310,7 +315,6 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
 
     for (const exp of details.expenses) {
       if (exp.timestamp < input.cycleStartMs) continue;
-      if (exp.syncToPulse === false) continue;
 
       const normalized = normalizeExpenseAmounts(exp, rates);
       const myPaidALL =
@@ -322,6 +326,8 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
             ? normalized.amountInALL
             : 0;
       const youPaid = myPaidALL > 0;
+      // Leaving an expense out of Pulse is the payer's choice for their own budget, not yours.
+      if (youPaid && exp.syncToPulse === false) continue;
       const source: 'Cash' | 'Card' = exp.paidWith === 'Cash' ? 'Cash' : 'Card';
       const vendorType = normalizeVendorType(exp.vendorType);
       const foodType = normalizeFoodType(exp.foodType);
@@ -329,7 +335,9 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
       const isBig = Boolean(exp.isBigExpense);
       // The stash on an expense is the payer's own choice; it says nothing about yours.
       const bucket =
-        (youPaid ? exp.fundingBucket : undefined) ?? categoryToFundingBucket(category);
+        (youPaid ? exp.fundingBucket : undefined) ??
+        getWindowBucketForDate(input.bucketRules, toDateInputValue(new Date(exp.timestamp))) ??
+        categoryToFundingBucket(category);
       const estimatedMeals =
         typeof exp.estimatedMeals === 'number' && exp.estimatedMeals > 0
           ? exp.estimatedMeals
