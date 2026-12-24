@@ -30,7 +30,7 @@ import {
   settleDebtOffset,
   writeOffDebt,
   deleteDebt,
-  deleteExpense,
+  deleteDebtEntry,
   getCounterparties,
   updateDebt,
   hasLinkedExpenses,
@@ -922,7 +922,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
         'This will remove the counter-entry from your transaction feed and restore the debt balance.',
       confirmLabel: 'Delete Entry',
       onConfirm: async () => {
-        await deleteExpense(expense.id);
+        await deleteDebtEntry(expense.id);
       },
     });
   };

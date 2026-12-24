@@ -594,6 +594,89 @@ export async function updateDebt(id: string, updates: Partial<DebtRecord>): Prom
   }
 }
 
+/**
+ * Save an edit to a purchase and keep its debt in step: create, update, replace or remove it.
+ * `target` is who owes whom after the edit, or null when nobody does.
+ */
+export async function savePurchaseEdit(
+  expenseId: string,
+  updates: Partial<Omit<ExpenseRecord, 'id'>>,
+  target: { counterparty: string; direction: DebtDirection; amountALL: number; note?: string } | null
+): Promise<'saved' | 'has-repayments'> {
+  return db.transaction('rw', db.expenses, db.debts, async () => {
+    const expense = await db.expenses.get(expenseId);
+    if (!expense || expense.deleted) return 'saved';
+    const existing = await db.debts
+      .filter((d) => !d.deleted && (d.id === expense.debtId || d.sourceExpenseId === expenseId))
+      .first();
+
+    if (existing && target && existing.direction === target.direction) {
+      await updateExpense(expenseId, updates);
+      await updateDebt(existing.id, {
+        counterparty: target.counterparty,
+        amountALL: target.amountALL,
+      });
+      return 'saved';
+    }
+
+    if (existing) {
+      // Dropping a debt that was partly repaid would leave the repayment with nothing to belong to.
+      const linked = await db.expenses
+        .filter((e) => !e.deleted && e.debtId === existing.id && e.id !== expenseId)
+        .count();
+      if (linked > 0) return 'has-repayments';
+      await db.debts.update(existing.id, {
+        deleted: true,
+        isSynced: false,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    const debt = target
+      ? await addDebt({
+          ...target,
+          sourceExpenseId: target.direction === 'OwedToMe' ? expenseId : undefined,
+          myShareAmountALL: target.direction === 'iOwe' ? target.amountALL : undefined,
+          timestamp: updates.timestamp ?? expense.timestamp,
+        })
+      : undefined;
+    await updateExpense(expenseId, { ...updates, debtId: debt?.id });
+    return 'saved';
+  });
+}
+
+/** Undo one repayment, offset or write-off and put its amount back on the debt. */
+export async function deleteDebtEntry(expenseId: string): Promise<void> {
+  await db.transaction('rw', db.expenses, db.debts, async () => {
+    const entry = await db.expenses.get(expenseId);
+    if (!entry || entry.deleted) return;
+    if (entry.isDebtOrigin || !(entry.debtRelated || entry.isForgiveness)) {
+      // The loan or purchase itself, not a repayment: it goes together with its debt.
+      await deleteExpense(expenseId);
+      return;
+    }
+    const now = new Date().toISOString();
+    const debt = entry.debtId ? await getDebt(entry.debtId) : undefined;
+    if (debt) {
+      // How the entry moved the remaining debt when it was logged.
+      const moved = entry.isForgiveness
+        ? -Math.abs(entry.amount)
+        : debt.direction === 'OwedToMe'
+          ? entry.amount
+          : -entry.amount;
+      const remainingALL = Math.max(0, debt.remainingALL - moved);
+      await db.debts.update(debt.id, {
+        remainingALL,
+        status: remainingALL > 0 ? 'open' : 'resolved',
+        resolvedAt: remainingALL > 0 ? undefined : debt.resolvedAt ?? now,
+        isSynced: false,
+        updatedAt: now,
+      });
+    }
+    await db.expenses.update(expenseId, { deleted: true, isSynced: false, updatedAt: now });
+  });
+}
+
 export async function deleteDebt(id: string): Promise<void> {
   const debt = await db.debts.get(id);
   if (!debt || debt.deleted) return;

@@ -52,7 +52,7 @@ import {
   updateExpense,
   addTransfer,
   addDebt,
-  updateDebt,
+  savePurchaseEdit,
   deleteDebt,
   deleteExpense,
   settleDebtCash,
@@ -417,6 +417,7 @@ export const QuickEntryView: React.FC = () => {
   const friendShareAmount = parseFloat(friendShareStr.replace(/,/g, '.')) || 0;
   const isSplitValid =
     !isSplitWithFriend ||
+    payMethod === 'SomeoneElse' ||
     (friendName.trim().length > 0 &&
       friendShareAmount > 0 &&
       friendShareAmount <= parsedAmount);
@@ -544,6 +545,12 @@ export const QuickEntryView: React.FC = () => {
     setFundingBucket(expense.fundingBucket ?? categoryToFundingBucket(normalizedCat));
     setItemName(expense.itemName ?? '');
     setShareAmountStr('');
+    // Clear anything left over from the previous entry.
+    setPayerName('');
+    setIsSplitWithFriend(false);
+    setFriendName('');
+    setFriendShareStr('');
+    setSplitSyncGroupId('');
 
     const linkedDebt = debts.find((d) => d.id === expense.debtId || d.sourceExpenseId === expense.id);
     if (linkedDebt) {
@@ -801,13 +808,14 @@ export const QuickEntryView: React.FC = () => {
         };
 
         if (editingId) {
+          const splitActive =
+            payMethod !== 'SomeoneElse' && isSplitWithFriend && friendShareAmount > 0;
           const updates: Partial<Omit<ExpenseRecord, 'id'>> = {
             ...baseData,
             amount: payMethod === 'SomeoneElse' && hasShare ? shareAmount : parsedAmount,
             paidWith: payMethod === 'SomeoneElse' ? undefined : (payMethod as PaymentSource),
             walletNeutral: payMethod === 'SomeoneElse',
-            budgetAmountALL:
-              isSplitWithFriend && friendShareAmount > 0 ? myShareALL : undefined,
+            budgetAmountALL: splitActive ? myShareALL : undefined,
           };
           const dateChanged = dateOverride !== originalDateOverride;
           if (dateChanged) {
@@ -815,26 +823,31 @@ export const QuickEntryView: React.FC = () => {
               ? dateToNoonISO(dateOverride)
               : new Date().toISOString();
           }
-          await updateExpense(editingId, updates);
-
           const edited = expenses.find((x) => x.id === editingId);
-          // Repayment and loan rows also carry a debtId, but editing one must not resize the debt.
-          const editedDebtId = edited?.debtRelated ? undefined : edited?.debtId;
-          const existingDebt = debts.find(
-            (d) => d.id === editedDebtId || d.sourceExpenseId === editingId
-          );
-          if (existingDebt) {
-            if (payMethod === 'SomeoneElse') {
-              const oweAmount = hasShare ? normalizedShareALL : normalizedALL;
-              await updateDebt(existingDebt.id, {
-                counterparty: payerName.trim(),
-                amountALL: oweAmount,
-              });
-            } else if (isSplitWithFriend && friendShareAmount > 0) {
-              await updateDebt(existingDebt.id, {
-                counterparty: friendName.trim(),
-                amountALL: normalizedFriendShareALL,
-              });
+          if (edited?.debtRelated || edited?.isForgiveness) {
+            // Loan, repayment and write-off rows: editing one must not resize the debt.
+            await updateExpense(editingId, updates);
+          } else {
+            const target =
+              payMethod === 'SomeoneElse'
+                ? {
+                    counterparty: payerName.trim(),
+                    direction: 'iOwe' as const,
+                    amountALL: hasShare ? normalizedShareALL : normalizedALL,
+                  }
+                : splitActive
+                  ? {
+                      counterparty: friendName.trim(),
+                      direction: 'OwedToMe' as const,
+                      amountALL: normalizedFriendShareALL,
+                      note: itemName.trim() ? `${itemName.trim()} (their share)` : undefined,
+                    }
+                  : null;
+            const result = await savePurchaseEdit(editingId, updates, target);
+            if (result === 'has-repayments') {
+              setFeedback('Not saved: part of this debt is already repaid. Delete the repayment under Debts first.');
+              setTimeout(() => setFeedback(null), 6000);
+              return;
             }
           }
 
@@ -1380,7 +1393,7 @@ export const QuickEntryView: React.FC = () => {
                       </button>
                     </div>
 
-                    {convexGroups.length > 0 && (
+                    {!editingId && convexGroups.length > 0 && (
                       <div>
                         <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
                           Mirror to Divvy Group (Optional)
