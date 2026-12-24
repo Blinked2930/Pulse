@@ -62,7 +62,7 @@ export const CurrencyToggle: React.FC<CurrencyToggleProps> = ({
         <span className="font-mono font-bold text-xs">
           {currentConfig.symbol}
         </span>
-        <span className="text-[12px] font-semibold text-slate-500">
+        <span className="text-[11px] font-semibold text-slate-500">
           {selected === 'ALL' ? 'Lekë' : selected}
         </span>
         <ChevronDown
@@ -77,10 +77,10 @@ export const CurrencyToggle: React.FC<CurrencyToggleProps> = ({
       {isOpen && (
         <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-52 bg-white border border-slate-200 rounded-2xl shadow-xl p-1.5 z-40 animate-fade-in text-left">
           <div className="px-2.5 py-1.5 border-b border-slate-100 mb-1">
-            <span className="text-[11px] font-bold text-slate-500">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
               Currency / Fund
             </span>
-            <p className="text-[11px] text-slate-400">Auto-resets to Lekë</p>
+            <p className="text-[10px] text-slate-400">Auto-resets to Lekë</p>
           </div>
 
           <div className="space-y-1">
@@ -107,7 +107,7 @@ export const CurrencyToggle: React.FC<CurrencyToggleProps> = ({
                     </span>
                     <div>
                       <div className="text-xs">{curr.label}</div>
-                      <div className="text-[11px] text-slate-400 font-normal">
+                      <div className="text-[10px] text-slate-400 font-normal">
                         {curr.note}
                       </div>
                     </div>

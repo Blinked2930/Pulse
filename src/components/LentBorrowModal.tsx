@@ -34,7 +34,7 @@ const SuggestionChips: React.FC<{
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => onSelect(opt)}
-                    className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[12px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer transition-colors"
+                    className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer transition-colors"
                 >
                     {opt}
                 </button>
@@ -140,7 +140,7 @@ export const LentBorrowModal: React.FC<LentBorrowModalProps> = ({
                 </div>
 
                 <div>
-                    <p className="text-[11px] font-semibold text-slate-500 mb-1.5">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
                         Person Name
                     </p>
                     <input
@@ -165,7 +165,7 @@ export const LentBorrowModal: React.FC<LentBorrowModalProps> = ({
                 </div>
 
                 <div>
-                    <p className="text-[11px] font-semibold text-slate-500 mb-1.5">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
                         Amount (Lek)
                     </p>
                     <input
@@ -180,7 +180,7 @@ export const LentBorrowModal: React.FC<LentBorrowModalProps> = ({
                 </div>
 
                 <div>
-                    <p className="text-[11px] font-semibold text-slate-500 mb-1.5">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
                         Initial Payment Movement
                     </p>
                     <div className="inline-flex w-full p-1 rounded-2xl bg-slate-100 border border-slate-200">
@@ -214,7 +214,7 @@ export const LentBorrowModal: React.FC<LentBorrowModalProps> = ({
                 </div>
 
                 <div>
-                    <p className="text-[11px] font-semibold text-slate-500 mb-1.5">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
                         Note (optional)
                     </p>
                     <input

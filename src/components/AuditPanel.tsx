@@ -32,14 +32,14 @@ const Row: React.FC<{
   <div className="flex items-start justify-between gap-3 py-1.5 border-b border-slate-100 last:border-0">
     <div className="min-w-0">
       <p className={cn('text-xs text-slate-700', bold ? 'font-bold' : 'font-semibold')}>{label}</p>
-      {hint && <p className="text-[11px] text-slate-400 leading-tight">{hint}</p>}
+      {hint && <p className="text-[10px] text-slate-400 leading-tight">{hint}</p>}
     </div>
     <p className={cn('text-xs font-mono font-bold shrink-0', color ?? 'text-slate-900')}>{value}</p>
   </div>
 );
 
 const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <p className="text-[11px] font-bold text-slate-500 mb-1">{children}</p>
+  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">{children}</p>
 );
 
 const EMPTY_BUCKETS = (): Record<ExpenseBucket, ExpenseRecord[]> => ({

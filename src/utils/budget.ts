@@ -494,45 +494,6 @@ export function computeBudgetStats(
     };
 }
 
-export interface DaySpend {
-    date: Date;
-    spentALL: number;
-}
-
-/**
- * Everyday spending for each day from the cycle start to today. Uses the same
- * rules as `consumed` in computeBudgetStats, so the days add up to that total.
- */
-export function computeDailySpend(
-    cycle: BudgetCycle,
-    expenses: ExpenseRecord[],
-    virtualExpenses: ExpenseRecord[] = [],
-    now: Date = new Date()
-): DaySpend[] {
-    const start = parseLocalDate(cycle.startDate);
-    const lastIndex = Math.max(0, daysBetween(start, now));
-    const days: DaySpend[] = Array.from({ length: lastIndex + 1 }, (_, i) => ({
-        date: addDays(start, i),
-        spentALL: 0,
-    }));
-
-    const localIds = new Set(expenses.filter((e) => !e.deleted).map((e) => e.id));
-    const shared = virtualExpenses.filter(
-        (e) => !localIds.has(e.id) && !localIds.has(e.id.replace(/^divvy_/, ''))
-    );
-
-    for (const e of [...expenses, ...shared]) {
-        if (e.deleted) continue;
-        const when = new Date(e.timestamp);
-        if (when.getTime() < start.getTime()) continue;
-        const bucket = classifyExpense(e);
-        if (bucket !== 'regular' && bucket !== 'noWalletSpending' && bucket !== 'forgiveness') continue;
-        days[Math.min(lastIndex, daysBetween(start, when))].spentALL += budgetImpactOf(e);
-    }
-
-    return days;
-}
-
 export function dateToNoonISO(dateString: string): string {
     return `${dateString}T12:00:00Z`;
 }

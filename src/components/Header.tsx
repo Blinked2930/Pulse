@@ -43,7 +43,7 @@ export const Header: React.FC<HeaderProps> = ({ unsyncedCount }) => {
         <header className="max-w-md mx-auto pb-3 px-4 flex items-center justify-end gap-2">
           {unsyncedCount > 0 && (
             <span
-              className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200"
+              className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200"
               title={`${unsyncedCount} un-synced local records`}
             >
               {unsyncedCount} unsynced

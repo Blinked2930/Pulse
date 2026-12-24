@@ -1,10 +1,12 @@
 // src/components/BudgetView.tsx
 import React, { useState, useRef } from 'react';
 import {
+  CalendarDays,
   Landmark,
   Pencil,
   PiggyBank,
   RefreshCw,
+  Wallet,
   Banknote,
   X,
   Info,
@@ -29,7 +31,6 @@ import { convertToALL, convertFromALL } from '../utils/currency';
 import { addDays, toDateInputValue } from '../utils/budget';
 import { cn } from '../utils/cn';
 import { DebtsPanel } from './DebtsPanel';
-import { PulseTrace } from './PulseTrace';
 import { BigExpensesCard } from './BigExpensesCard';
 import { AuditPanel } from './AuditPanel';
 import { DebtsAndSharedCard } from './DivvyNetBalancesCard';
@@ -63,11 +64,11 @@ const Field: React.FC<{
   children: React.ReactNode;
 }> = ({ label, hint, children }) => (
   <label className="block space-y-1 min-w-0 font-sans">
-    <span className="text-[13px] font-semibold text-slate-700">
+    <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
       {label}
     </span>
     {children}
-    {hint && <span className="block text-[11px] text-slate-400 mt-1">{hint}</span>}
+    {hint && <span className="block text-[10px] text-slate-400 mt-1">{hint}</span>}
   </label>
 );
 
@@ -93,7 +94,7 @@ const BUCKET_META: Array<{
     key: 'investments',
     label: 'Investments',
     cycleField: 'investmentsALL',
-    icon: <TrendingUp className="w-4 h-4 text-emerald-600" />,
+    icon: <TrendingUp className="w-4 h-4 text-indigo-600" />,
   },
   {
     key: 'sharing',
@@ -159,9 +160,9 @@ const BucketRulesManager: React.FC<{
   return (
     <div className="pt-3 border-t border-slate-100 space-y-2 font-sans">
       <div className="flex items-center justify-between">
-        <span className="text-[13px] font-semibold text-slate-700 flex items-center gap-1.5">
-          <Clock className="w-3.5 h-3.5" />
-          Date rules
+        <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+          <Clock className="w-3 h-3" />
+          Time-Period Auto-Rules ({rules.length})
         </span>
         <button
           type="button"
@@ -169,10 +170,10 @@ const BucketRulesManager: React.FC<{
             setFormError(null);
             setShowAdd((v) => !v);
           }}
-          className="text-[13px] font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer"
+          className="text-[10px] font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 cursor-pointer"
         >
           <Plus className="w-3 h-3" />
-          {showAdd ? 'Close' : 'Add rule'}
+          {showAdd ? 'Close' : 'Add Window'}
         </button>
       </div>
 
@@ -211,18 +212,18 @@ const BucketRulesManager: React.FC<{
             </Field>
           </div>
 
-          <p className="text-[11px] text-slate-400 leading-snug">
+          <p className="text-[10px] text-slate-400 leading-snug">
             Starts automatically on the day you first log an entry within this window.
           </p>
 
-          {formError && <p className="text-[11px] text-rose-600 font-semibold">{formError}</p>}
+          {formError && <p className="text-[10px] text-rose-600 font-semibold">{formError}</p>}
 
           <button
             type="button"
             onClick={handleAddRule}
             className="w-full py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 cursor-pointer transition-colors"
           >
-            Save rule
+            Save Rule
           </button>
         </div>
       )}
@@ -241,7 +242,7 @@ const BucketRulesManager: React.FC<{
           >
             <div className="min-w-0">
               <p className="font-bold text-slate-900 truncate">{meta.label}</p>
-              <p className="text-[11px] font-mono text-slate-500 truncate">
+              <p className="text-[10px] font-mono text-slate-500 truncate">
                 {r.effectiveStartDate ? `${r.effectiveStartDate} (started)` : r.startDate} → {r.endDate}
               </p>
             </div>
@@ -250,7 +251,7 @@ const BucketRulesManager: React.FC<{
                 type="button"
                 onClick={() => handleToggleRule(r.id)}
                 className={cn(
-                  'px-2 py-0.5 rounded-lg text-[11px] font-bold border cursor-pointer',
+                  'px-2 py-0.5 rounded-lg text-[10px] font-bold border cursor-pointer',
                   r.enabled
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                     : 'bg-white border-slate-200 text-slate-500'
@@ -379,7 +380,7 @@ const MoneyBucketsModal: React.FC<{
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900">{meta.label}</h3>
-              <p className="text-[11px] text-slate-500">Current: {format(currentBalance)}</p>
+              <p className="text-[10px] text-slate-500">Current: {format(currentBalance)}</p>
             </div>
           </div>
           <button
@@ -399,7 +400,7 @@ const MoneyBucketsModal: React.FC<{
               className={cn(
                 'py-2 px-2.5 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all',
                 selectedBucket === b.key
-                  ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
+                  ? 'bg-indigo-50 border-indigo-400 text-indigo-800'
                   : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
               )}
             >
@@ -421,11 +422,11 @@ const MoneyBucketsModal: React.FC<{
             />
           </Field>
           {hasAmount && currency !== 'ALL' && (
-            <p className="text-[12px] font-mono text-emerald-600 font-semibold">
+            <p className="text-[11px] font-mono text-emerald-600 font-semibold">
               ≈ {Math.round(amountALL).toLocaleString()} L base Lek
             </p>
           )}
-          <p className="text-[11px] text-slate-500 leading-relaxed">
+          <p className="text-[10px] text-slate-500 leading-relaxed">
             Bucket expenses and repayments are tracked separately from your daily food budget so your &ldquo;Left to spend today&rdquo; stays accurate.
           </p>
           <div className="grid grid-cols-2 gap-2 pt-1">
@@ -443,7 +444,7 @@ const MoneyBucketsModal: React.FC<{
               disabled={isSaving || !hasAmount}
               className="py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-bold cursor-pointer hover:bg-emerald-700 disabled:opacity-50"
             >
-              Top up
+              Top Up Bucket
             </button>
           </div>
         </div>
@@ -496,12 +497,13 @@ const ReconcileRow: React.FC<{
 
   return (
     <div className="space-y-2 font-sans">
+      <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+        {icon}
+        <span>{label}</span>
+      </div>
       <div>
-        <p className="flex items-center gap-1.5 text-[13px] font-medium text-slate-600">
-          {icon}
-          <span>{label}</span>
-        </p>
-        <p className="figure text-xl font-bold text-slate-900">{format(estimated)}</p>
+        <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Expected</p>
+        <p className="text-base font-mono font-bold text-slate-900">{format(estimated)}</p>
       </div>
       <input
         type="number"
@@ -515,14 +517,14 @@ const ReconcileRow: React.FC<{
       />
 
       {hasActual && matches && (
-        <div className="flex items-center gap-1.5 text-[12px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5">
+        <div className="flex items-center gap-1.5 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5">
           <CircleCheck className="w-3.5 h-3.5 shrink-0" />
           <span>Matches</span>
         </div>
       )}
 
       {hasActual && !matches && (
-        <div className="flex flex-col gap-1.5 text-[12px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1.5">
+        <div className="flex flex-col gap-1.5 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1.5">
           <div className="flex items-start gap-1.5">
             <TriangleAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
@@ -534,7 +536,7 @@ const ReconcileRow: React.FC<{
           <button
             type="button"
             onClick={() => setShowDialog(true)}
-            className="bg-amber-100 hover:bg-amber-200 text-amber-800 py-1 px-2 rounded-lg font-bold transition-colors text-center cursor-pointer text-[11px]"
+            className="bg-amber-100 hover:bg-amber-200 text-amber-800 py-1 px-2 rounded-lg font-bold transition-colors text-center cursor-pointer text-[10px]"
           >
             Log {format(Math.abs(amountToLogALL))}
           </button>
@@ -566,7 +568,7 @@ const ReconcileRow: React.FC<{
             </div>
 
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-              <p className="text-[11px] font-semibold text-slate-500">Effect on balance</p>
+              <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Effect on balance</p>
               <p className={cn('text-lg font-mono font-bold mt-0.5', amountToLogALL > 0 ? 'text-rose-600' : 'text-emerald-600')}>
                 {amountToLogALL > 0 ? '−' : '+'}
                 {format(Math.abs(amountToLogALL))}
@@ -667,16 +669,16 @@ const CustomAccountsManager: React.FC<{
   return (
     <div className="pt-3 border-t border-slate-100 space-y-2.5 font-sans">
       <div className="flex items-center justify-between">
-        <p className="text-[15px] font-bold text-slate-900">
-          Other accounts
+        <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+          Auxiliary Accounts ({customAccounts.length})
         </p>
         <button
           type="button"
           onClick={() => setShowAddForm(!showAddForm)}
-          className="text-[13px] font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer"
+          className="text-[10px] font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1 cursor-pointer"
         >
           <Plus className="w-3 h-3" />
-          {showAddForm ? 'Close' : 'Add account'}
+          {showAddForm ? 'Close' : 'Add Account'}
         </button>
       </div>
 
@@ -721,7 +723,7 @@ const CustomAccountsManager: React.FC<{
             onClick={handleAddAccount}
             className="w-full py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 cursor-pointer transition-colors"
           >
-            Save account
+            Save Account
           </button>
         </div>
       )}
@@ -735,8 +737,8 @@ const CustomAccountsManager: React.FC<{
           >
             <div className="min-w-0">
               <p className="text-xs font-bold text-slate-900 truncate">{acc.name}</p>
-              <p className="text-[11px] text-slate-400 font-mono">
-                {acc.nativeBalance} {acc.currency}
+              <p className="text-[10px] text-slate-400 font-mono">
+                Native: {acc.nativeBalance} {acc.currency}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -749,7 +751,7 @@ const CustomAccountsManager: React.FC<{
                   onBlur={(e) => handleUpdateBalance(acc.id, e.target.value)}
                   className="w-20 px-2 py-1 rounded-lg bg-white border border-slate-200 font-mono text-xs font-bold text-right text-slate-900 focus:outline-none focus:border-emerald-500"
                 />
-                <p className="text-[11px] text-slate-500 font-mono mt-0.5">
+                <p className="text-[10px] text-slate-500 font-mono mt-0.5">
                   ≈ {format(converted)}
                 </p>
               </div>
@@ -843,7 +845,7 @@ const CycleForm: React.FC<CycleFormProps> = ({
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-white rounded-3xl p-4 sm:p-5 space-y-4 font-sans"
+      className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm space-y-4 font-sans"
     >
       <h2 className="text-base font-bold text-slate-900">{title}</h2>
 
@@ -1021,53 +1023,27 @@ const InfoModal: React.FC<{ title: string; description: string; onClose: () => v
   </div>
 );
 
-const StatCell: React.FC<{
+const StatTile: React.FC<{
+  icon: React.ReactNode;
   label: string;
   value: string;
-  sub: string;
+  sub?: string;
   negative?: boolean;
-  onClick: () => void;
-}> = ({ label, value, sub, negative, onClick }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className="min-w-0 bg-white p-4 text-left cursor-pointer hover:bg-slate-50 transition-colors focus-visible:relative"
-  >
-    <span className="flex items-center justify-between gap-2 text-[13px] font-medium text-slate-600">
-      <span className="truncate">{label}</span>
-      <Info className="h-3.5 w-3.5 shrink-0 text-slate-300" />
-    </span>
-    <span className={cn('figure mt-1 block truncate text-2xl font-bold', negative ? 'text-rose-600' : 'text-slate-900')}>
-      {value}
-    </span>
-    <span className="mt-0.5 block truncate text-[12px] text-slate-400">{sub}</span>
-  </button>
-);
-
-const LedgerRow: React.FC<{
-  label: string;
-  value: string;
-  sign?: '+' | '−';
-  tone?: 'default' | 'owed';
-}> = ({ label, value, sign, tone = 'default' }) => (
-  <div className="flex items-baseline justify-between gap-3">
-    <span className="flex min-w-0 text-slate-600">
-      {sign && <span className="w-4 shrink-0 text-slate-400">{sign}</span>}
-      <span>{label}</span>
-    </span>
-    <span className={cn('shrink-0 font-mono font-medium', tone === 'owed' ? 'text-rose-600' : 'text-slate-900')}>{value}</span>
-  </div>
-);
-
-const LedgerTotal: React.FC<{ label: string; value: string; className?: string }> = ({ label, value, className }) => (
-  <div className="flex items-baseline justify-between gap-3 border-t border-slate-300 pt-2 text-[15px] font-bold text-slate-900">
-    <span>{label}</span>
-    <span className={cn('shrink-0 font-mono', className)}>{value}</span>
+  onClick?: () => void;
+  showInfo?: boolean;
+}> = ({ icon, label, value, sub, negative, onClick, showInfo }) => (
+  <div onClick={onClick} className={cn('p-3 rounded-2xl bg-white border border-slate-200 shadow-sm min-w-0 relative font-sans', onClick && 'cursor-pointer hover:border-emerald-300 transition-colors')}>
+    <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
+      <div className="flex items-center gap-1.5 truncate">{icon} <span className="truncate">{label}</span></div>
+      {showInfo && <Info className="w-3 h-3 text-slate-400" />}
+    </div>
+    <p className={cn('text-base sm:text-lg font-mono font-bold tracking-tight truncate', negative ? 'text-rose-600' : 'text-slate-900')}>{value}</p>
+    {sub && <p className="text-[10px] text-slate-400 mt-0.5 truncate">{sub}</p>}
   </div>
 );
 
 export const BudgetView: React.FC = () => {
-  const { cycle, stats, dailySpend, isLoading } = useBudgetCycle();
+  const { cycle, stats, isLoading } = useBudgetCycle();
   const { openDebts } = useDebts();
   const { expenses } = useExpenses();
   const { currency, format } = useCurrency();
@@ -1220,7 +1196,12 @@ export const BudgetView: React.FC = () => {
     );
   }
 
-  const isOver = stats.leftToday < 0;
+  const barColor =
+    stats.percentConsumed >= 90
+      ? 'bg-rose-500'
+      : stats.percentConsumed >= 70
+        ? 'bg-amber-500'
+        : 'bg-emerald-500';
 
   const walletTotal = stats.walletTotal;
   const receivables = stats.receivablesALL;
@@ -1260,89 +1241,80 @@ export const BudgetView: React.FC = () => {
         </div>
       )}
 
-      {/* 1. Today's allowance and the pulse of the cycle */}
-      <section
-        className={cn(
-          'rounded-3xl p-5 text-white transition-colors duration-500',
-          isOver ? 'bg-panel-over' : 'bg-panel'
-        )}
-      >
+      {/* 1. Primary Daily Allowance Card */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-sm">
         <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-semibold">{isOver ? 'Over for today' : 'Left to spend today'}</h2>
-          <button
-            type="button"
-            aria-label="How this is worked out"
-            className="-m-2 p-2 cursor-pointer"
-            onClick={() => setInfoModal({ title: 'Left to spend today', description: 'Your daily allowance is your free-to-spend money divided by the days left. If you overspend, this number shrinks to keep you on track. Unpaid rent and bills are held back first.' })}
-          >
-            <Info className="h-4 w-4" />
+          <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+            Left to spend today
+          </p>
+          <button onClick={() => setInfoModal({ title: 'Left to Spend Today', description: 'Your daily allowance is your free-to-spend money divided by the days left. If you overspend, this number shrinks to keep you on track. Unpaid rent and bills are held back first.' })}>
+            <Info className="w-3.5 h-3.5 text-slate-400" />
           </button>
         </div>
-        <p className="figure mt-1 text-6xl font-bold leading-none">{format(Math.abs(stats.leftToday))}</p>
+        <p
+          className={cn(
+            'mt-1 text-3xl sm:text-4xl font-mono font-extrabold tracking-tight leading-tight',
+            stats.leftToday < 0 ? 'text-rose-600' : 'text-emerald-600'
+          )}
+        >
+          {format(stats.leftToday)}
+        </p>
+        <p className="text-[11px] text-slate-400 mt-1">
+          of {format(stats.dailyAllowance)} today ·{' '}
+          {format(stats.consumedToday)} spent
+        </p>
 
-        <div className="mt-6">
-          <PulseTrace
-            days={dailySpend}
-            totalDays={stats.totalDays}
-            dailyAllowance={stats.dailyAllowance}
-            format={format}
-          />
-        </div>
-      </section>
-
-      {/* 2. Cycle progress and key balances */}
-      <section className="overflow-hidden rounded-3xl bg-white">
-        <div className="p-4">
-          <div className="flex items-baseline justify-between gap-3 text-[13px] text-slate-600">
-            <span>
-              <span className="text-[15px] font-bold text-slate-900">{format(stats.consumed)}</span> spent this cycle
-            </span>
-            <span className="shrink-0">of {format(stats.cycleBudget)}</span>
-          </div>
-          <div
-            className={cn(
-              'mt-2.5 h-2.5 overflow-hidden rounded-full',
-              stats.percentConsumed >= 90 ? 'bg-rose-100' : stats.percentConsumed >= 70 ? 'bg-amber-100' : 'bg-emerald-100'
-            )}
-          >
+        <div className="mt-3.5">
+          <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
             <div
-              className={cn(
-                'h-full rounded-full transition-all',
-                stats.percentConsumed >= 90 ? 'bg-rose-500' : stats.percentConsumed >= 70 ? 'bg-amber-500' : 'bg-emerald-500'
-              )}
+              className={cn('h-full rounded-full transition-all', barColor)}
               style={{ width: `${stats.percentConsumed}%` }}
             />
           </div>
+          <div className="flex justify-between mt-1.5 text-[10px] font-mono text-slate-400">
+            <span>{format(stats.consumed)} spent</span>
+            <span>{format(stats.cycleBudget)} budget</span>
+          </div>
         </div>
-        <div className="grid grid-cols-2 gap-px border-t border-slate-200 bg-slate-200">
-          <StatCell
-            label="Free to spend"
-            value={format(stats.freeToSpend)}
-            sub="after bills and buckets"
-            negative={stats.freeToSpend < 0}
-            onClick={() => setInfoModal({ title: 'Free to spend', description: 'Wallet total minus unpaid rent/bills, amounts you owe, and money held in buckets.' })}
-          />
-          <StatCell
-            label="Payday"
-            value={stats.isPaydayReached ? 'Today' : `${stats.daysLeft} day${stats.daysLeft === 1 ? '' : 's'}`}
-            sub={`day ${stats.dayNumber} of ${stats.totalDays}`}
-            onClick={() => setInfoModal({ title: 'Payday', description: 'Days remaining until your target next payday.' })}
-          />
-          <StatCell
-            label="Buffer pool"
-            value={format(stats.bufferPool)}
-            sub="saved on quieter days"
-            onClick={() => setInfoModal({ title: 'Buffer pool', description: 'Money saved by spending less than the daily burn rate.' })}
-          />
-          <StatCell
-            label="Net worth"
-            value={format(grandTotal)}
-            sub="wallet and debts"
-            negative={grandTotal < 0}
-            onClick={() => setInfoModal({ title: 'Net worth', description: 'Wallet total (bank + cash + auxiliary accounts) plus owed to you minus what you owe.' })}
-          />
-        </div>
-      </section>
+      </div>
+
+      {/* 2. Key Cycle & Balance Stats */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <StatTile
+          icon={<Wallet className="w-3.5 h-3.5 text-emerald-600" />}
+          label="Free to spend"
+          value={format(stats.freeToSpend)}
+          sub="after bills & buckets"
+          negative={stats.freeToSpend < 0}
+          showInfo
+          onClick={() => setInfoModal({ title: 'Free to Spend', description: 'Wallet total minus unpaid rent/bills, amounts you owe, and money held in buckets.' })}
+        />
+        <StatTile
+          icon={<CalendarDays className="w-3.5 h-3.5 text-cyan-600" />}
+          label="To payday"
+          value={stats.isPaydayReached ? 'Today' : `${stats.daysLeft} day${stats.daysLeft === 1 ? '' : 's'}`}
+          sub={`day ${stats.dayNumber} of ${stats.totalDays}`}
+          showInfo
+          onClick={() => setInfoModal({ title: 'Days Left', description: 'Days remaining until your target next payday.' })}
+        />
+        <StatTile
+          icon={<RefreshCw className="w-3.5 h-3.5 text-amber-600" />}
+          label="Buffer pool"
+          value={format(stats.bufferPool)}
+          sub="unspent from logged days"
+          showInfo
+          onClick={() => setInfoModal({ title: 'Buffer Pool', description: 'Money saved by spending less than the daily burn rate.' })}
+        />
+        <StatTile
+          icon={<TrendingUp className="w-3.5 h-3.5 text-indigo-600" />}
+          label="Net worth"
+          value={format(grandTotal)}
+          sub="wallet + debts"
+          negative={grandTotal < 0}
+          showInfo
+          onClick={() => setInfoModal({ title: 'Net Worth', description: 'Wallet total (bank + cash + auxiliary accounts) plus owed to you minus what you owe.' })}
+        />
+      </div>
 
       {/* 3. Debts & Shared Balances */}
       <div>
@@ -1356,80 +1328,140 @@ export const BudgetView: React.FC = () => {
       <BigExpensesCard cycle={cycle} expenses={expenses} />
 
       {/* 5. Account Reconciliation */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-white space-y-4">
-        <div>
-          <h2 className="text-[17px] font-bold text-slate-900">Check your balances</h2>
-          <p className="mt-0.5 text-[13px] text-slate-500">Enter what you actually have to catch missed entries.</p>
+      <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+        <div className="flex items-center justify-between pb-1 border-b border-slate-100">
+          <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Account Reconciliation</h4>
+          <span className="text-[10px] text-slate-400">Live Balances</span>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <ReconcileRow icon={<Landmark className="w-3.5 h-3.5" />} label="Raiffeisen bank" estimated={stats.estimatedBankBalance} paidWith="Card" />
-          <ReconcileRow icon={<Banknote className="w-3.5 h-3.5" />} label="Cash" estimated={stats.estimatedCashBalance} paidWith="Cash" />
+          <ReconcileRow icon={<Landmark className="w-3 h-3" />} label="Raiffeisen Bank" estimated={stats.estimatedBankBalance} paidWith="Card" />
+          <ReconcileRow icon={<Banknote className="w-3 h-3" />} label="Physical Cash" estimated={stats.estimatedCashBalance} paidWith="Cash" />
         </div>
 
         <CustomAccountsManager cycle={cycle} liveAccounts={stats.auxAccounts} />
       </div>
 
       {/* 6. Where Is My Money Breakdown */}
-      <section className="p-4 sm:p-5 rounded-3xl bg-white">
+      <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-[17px] font-bold text-slate-900">Where is my money?</h2>
+          <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+            Where is my money?
+          </p>
           <button
-            type="button"
             onClick={() => setIsAuditOpen(true)}
-            className="flex items-center gap-1 text-[13px] text-emerald-700 hover:text-emerald-800 font-semibold cursor-pointer"
+            className="flex items-center gap-1 text-[10px] text-emerald-600 hover:text-emerald-700 font-semibold cursor-pointer"
           >
-            <Search className="w-3.5 h-3.5" />
+            <Search className="w-3 h-3" />
             Audit
           </button>
         </div>
 
-        <div className="mt-3 space-y-6 text-[14px]">
-          <div className="space-y-2">
-            <LedgerRow label="Bank" value={format(stats.estimatedBankBalance)} />
-            <LedgerRow sign="+" label="Cash" value={format(stats.estimatedCashBalance)} />
-            {stats.auxAccountsTotal !== 0 && (
-              <LedgerRow sign="+" label="Other accounts" value={format(stats.auxAccountsTotal)} />
-            )}
-            <LedgerTotal label="Wallet total" value={format(walletTotal)} />
+        <div className="space-y-1.5 text-[11px] font-mono">
+          <div className="flex justify-between">
+            <span className="text-slate-500">Bank</span>
+            <span className="text-slate-900">{format(stats.estimatedBankBalance)}</span>
           </div>
-
-          <div className="space-y-2">
-            <LedgerRow label="Wallet total" value={format(walletTotal)} />
-            {stats.unpaidBig > 0 && <LedgerRow sign="−" label="Rent and bills still to pay" value={format(stats.unpaidBig)} />}
-            {payables > 0 && <LedgerRow sign="−" label="You owe" value={format(payables)} tone="owed" />}
-            {stats.travelStashHeld > 0 && <LedgerRow sign="−" label="Held for travel" value={format(stats.travelStashHeld)} />}
-            {stats.savingsHeld > 0 && <LedgerRow sign="−" label="Held for savings" value={format(stats.savingsHeld)} />}
-            {stats.investmentsHeld > 0 && <LedgerRow sign="−" label="Held for investments" value={format(stats.investmentsHeld)} />}
-            {stats.sharingHeld > 0 && <LedgerRow sign="−" label="Held for sharing" value={format(stats.sharingHeld)} />}
-            <LedgerTotal
-              label="Free to spend"
-              value={format(stats.freeToSpend)}
-              className={stats.freeToSpend < 0 ? 'text-rose-600' : 'text-emerald-600'}
-            />
+          <div className="flex justify-between">
+            <span className="text-slate-500">+ Cash</span>
+            <span className="text-slate-900">{format(stats.estimatedCashBalance)}</span>
           </div>
-
-          <div className="space-y-2">
-            <LedgerRow label="Wallet total" value={format(walletTotal)} />
-            {receivables > 0 && <LedgerRow sign="+" label="Owed to you" value={format(receivables)} />}
-            {payables > 0 && <LedgerRow sign="−" label="You owe" value={format(payables)} tone="owed" />}
-            <LedgerTotal label="Net worth" value={format(grandTotal)} />
+          {stats.auxAccountsTotal !== 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-500">+ Auxiliary accounts</span>
+              <span className="text-slate-900">{format(stats.auxAccountsTotal)}</span>
+            </div>
+          )}
+          <div className="flex justify-between pt-1.5 border-t border-slate-100">
+            <span className="text-slate-700 font-semibold">= Wallet total</span>
+            <span className="text-slate-900 font-bold">{format(walletTotal)}</span>
           </div>
         </div>
-      </section>
+
+        <div className="space-y-1.5 text-[11px] font-mono pt-2 border-t border-slate-100">
+          <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider font-sans">Free to spend</p>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Wallet total</span>
+            <span className="text-slate-900">{format(walletTotal)}</span>
+          </div>
+          {stats.unpaidBig > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-500">− Rent/bills still to pay</span>
+              <span className="text-slate-900">{format(stats.unpaidBig)}</span>
+            </div>
+          )}
+          {payables > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-500">− You owe</span>
+              <span className="text-rose-600">{format(payables)}</span>
+            </div>
+          )}
+          {stats.travelStashHeld > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-500">− Travel stash (held back)</span>
+              <span className="text-slate-900">{format(stats.travelStashHeld)}</span>
+            </div>
+          )}
+          {stats.savingsHeld > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-500">− Savings (held back)</span>
+              <span className="text-slate-900">{format(stats.savingsHeld)}</span>
+            </div>
+          )}
+          {stats.investmentsHeld > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-500">− Investments (held back)</span>
+              <span className="text-slate-900">{format(stats.investmentsHeld)}</span>
+            </div>
+          )}
+          {stats.sharingHeld > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-500">− Sharing (held back)</span>
+              <span className="text-slate-900">{format(stats.sharingHeld)}</span>
+            </div>
+          )}
+          <div className="flex justify-between pt-1.5 border-t border-slate-100">
+            <span className="text-slate-700 font-semibold">= Free to spend</span>
+            <span className={cn('font-bold', stats.freeToSpend < 0 ? 'text-rose-600' : 'text-emerald-600')}>{format(stats.freeToSpend)}</span>
+          </div>
+        </div>
+
+        <div className="space-y-1.5 text-[11px] font-mono pt-2 border-t border-slate-100">
+          <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider font-sans">Net worth</p>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Wallet total</span>
+            <span className="text-slate-900">{format(walletTotal)}</span>
+          </div>
+          {receivables > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-500">+ Owed to you</span>
+              <span className="text-slate-900">{format(receivables)}</span>
+            </div>
+          )}
+          {payables > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-500">− You owe</span>
+              <span className="text-rose-600">{format(payables)}</span>
+            </div>
+          )}
+          <div className="flex justify-between pt-1.5 border-t border-slate-100">
+            <span className="text-slate-700 font-semibold">= Net worth</span>
+            <span className="text-slate-900 font-bold">{format(grandTotal)}</span>
+          </div>
+        </div>
+      </div>
 
       {/* 7. Compact Collapsible Money Buckets + Auto-Rules */}
-      <div className="p-4 rounded-3xl bg-white space-y-2.5">
+      <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-2.5">
         <div className="flex items-center justify-between">
           <button
             type="button"
-            aria-expanded={isBucketsExpanded}
             onClick={() => setIsBucketsExpanded((prev) => !prev)}
             className="flex items-center gap-2 text-left cursor-pointer group"
           >
-            <span className="text-[17px] font-bold text-slate-900">
-              Money buckets
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider group-hover:text-slate-700">
+              Money Buckets
             </span>
-            <span className="text-[15px] font-mono text-slate-600">
+            <span className="text-xs font-mono font-bold text-slate-700">
               {format(totalBucketsBalance)}
             </span>
             <ChevronDown
@@ -1442,7 +1474,7 @@ export const BudgetView: React.FC = () => {
           <button
             type="button"
             onClick={() => setBucketModalState({ open: true, bucket: 'travel' })}
-            className="text-[13px] font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+            className="text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
           >
             Adjust
           </button>
@@ -1456,7 +1488,7 @@ export const BudgetView: React.FC = () => {
                   key={b.key}
                   type="button"
                   onClick={() => setBucketModalState({ open: true, bucket: b.key })}
-                  className="w-full py-2.5 flex items-center justify-between text-[14px] hover:bg-slate-50 px-1.5 rounded-lg transition-colors cursor-pointer"
+                  className="w-full py-2 flex items-center justify-between text-xs hover:bg-slate-50 px-1.5 rounded-lg transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-2 font-semibold text-slate-700">
                     {b.icon}
@@ -1478,7 +1510,7 @@ export const BudgetView: React.FC = () => {
         <button
           type="button"
           onClick={() => setFormMode('edit')}
-          className="py-3 rounded-2xl border border-slate-300 hover:bg-white text-slate-700 hover:text-slate-900 text-[14px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          className="py-3 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-colors"
         >
           <Pencil className="w-3.5 h-3.5" />
           Edit cycle
@@ -1486,7 +1518,7 @@ export const BudgetView: React.FC = () => {
         <button
           type="button"
           onClick={() => setFormMode('next')}
-          className="py-3 rounded-2xl border border-slate-300 hover:bg-white text-slate-700 hover:text-slate-900 text-[14px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          className="py-3 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-colors"
         >
           <RefreshCw className="w-3.5 h-3.5" />
           Next cycle

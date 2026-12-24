@@ -4,6 +4,7 @@ import { useQuery, useMutation, useConvex } from 'convex/react';
 import { useUser } from '@clerk/clerk-react';
 import { api } from '../../convex/_generated/api';
 import {
+  ArrowRight,
   ShoppingCart,
   Utensils,
   Home,
@@ -16,15 +17,19 @@ import {
   MoreHorizontal,
   Users,
   RotateCcw,
+  Zap,
   Pencil,
   X,
   CreditCard,
   Banknote,
+  ArrowLeftRight,
+  HandCoins,
   ArrowDownLeft,
   ArrowUpRight,
   Check,
   TriangleAlert,
   Handshake,
+  Calculator,
   ChevronsUpDown,
   UserCheck,
   PiggyBank,
@@ -42,7 +47,6 @@ import {
 } from '../types';
 import { RecentTransactions } from './RecentTransactions';
 import { DebtsPanel } from './DebtsPanel';
-import { PulseTrace } from './PulseTrace';
 import {
   addExpense,
   updateExpense,
@@ -70,59 +74,12 @@ import { cn } from '../utils/cn';
 type EntryMode = 'expense' | 'withdraw' | 'lend' | 'settle';
 type PayMethod = 'Cash' | 'Card' | 'SomeoneElse';
 
-const MODES: { id: EntryMode; label: string }[] = [
-  { id: 'expense', label: 'Expense' },
-  { id: 'withdraw', label: 'Withdraw' },
-  { id: 'lend', label: 'Lend' },
-  { id: 'settle', label: 'Settle' },
+const MODES: { id: EntryMode; label: string; icon: React.ReactNode }[] = [
+  { id: 'expense', label: 'Expense', icon: <Zap className="w-3.5 h-3.5" /> },
+  { id: 'withdraw', label: 'Withdraw', icon: <ArrowLeftRight className="w-3.5 h-3.5" /> },
+  { id: 'lend', label: 'Lend', icon: <HandCoins className="w-3.5 h-3.5" /> },
+  { id: 'settle', label: 'Settle', icon: <Check className="w-3.5 h-3.5" /> },
 ];
-
-/**
- * Quick-add steps drawn as the money they stand for: coins are round, notes
- * are rectangular and take the colour of the real banknote.
- */
-const COIN = 'h-11 w-11 rounded-full bg-[#e6e2d3] text-[#4a4330] ring-2 ring-inset ring-[#c9c2a8]';
-const NOTE = 'h-11 flex-1 max-w-20 rounded-md ring-1 ring-inset';
-const GREEN_NOTE = `${NOTE} bg-[#cfe6d6] text-[#1d4a30] ring-[#9cc7ab]`;
-const BROWN_NOTE = `${NOTE} bg-[#ecdccb] text-[#5b3a1e] ring-[#d1b495]`;
-const BLUE_NOTE = `${NOTE} bg-[#d0dff0] text-[#1f3f66] ring-[#a0bcdb]`;
-const GREY_NOTE = `${NOTE} bg-[#dde1e4] text-[#38434b] ring-[#b9c1c7]`;
-const RED_NOTE = `${NOTE} bg-[#f3d6d3] text-[#74261f] ring-[#dfaaa4]`;
-
-type QuickMoney = { value: number; look: string };
-
-const LEK_MONEY: QuickMoney[] = [
-  { value: 50, look: COIN },
-  { value: 100, look: COIN },
-  { value: 200, look: BROWN_NOTE },
-  { value: 500, look: BLUE_NOTE },
-  { value: 1000, look: GREEN_NOTE },
-];
-
-const DOLLAR_MONEY: QuickMoney[] = [1, 2, 5, 10, 20].map((value) => ({ value, look: GREEN_NOTE }));
-
-const EURO_MONEY: QuickMoney[] = [
-  { value: 1, look: COIN },
-  { value: 2, look: COIN },
-  { value: 5, look: GREY_NOTE },
-  { value: 10, look: RED_NOTE },
-  { value: 20, look: BLUE_NOTE },
-];
-
-function quickMoneyFor(currency: string): QuickMoney[] {
-  if (currency === 'ALL') return LEK_MONEY;
-  if (currency === 'USD') return DOLLAR_MONEY;
-  return EURO_MONEY;
-}
-
-const AMOUNT_UNITS: Record<string, string> = { ALL: 'L', EUR: '€', USD: '$', GBP: '£' };
-
-/** Long amounts and sums narrow instead of running off the screen. */
-function amountStretch(length: number): string {
-  if (length <= 6) return '100%';
-  if (length <= 8) return '84%';
-  return '64%';
-}
 
 const CATEGORY_ICONS: Record<Category, React.ReactNode> = {
   Groceries: <ShoppingCart className="w-3.5 h-3.5 shrink-0" />,
@@ -224,7 +181,7 @@ const SuggestionChips: React.FC<{
           type="button"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onSelect(opt)}
-          className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[13px] font-medium text-slate-700 hover:text-slate-900 cursor-pointer transition-colors"
+          className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer transition-colors"
         >
           {opt}
         </button>
@@ -249,7 +206,7 @@ const StyledSelect: React.FC<{
         onClick={() => setOpen(true)}
         className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-left flex items-center justify-between hover:border-slate-300 transition-colors cursor-pointer"
       >
-        <span className={cn('truncate', selected ? 'text-slate-900 font-semibold' : 'text-slate-500')}>
+        <span className={cn('truncate', selected ? 'text-slate-900 font-semibold' : 'text-slate-400')}>
           {selected
             ? `${selected.emoji ? selected.emoji + ' ' : ''}${selected.label}`
             : placeholder}
@@ -266,7 +223,7 @@ const StyledSelect: React.FC<{
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-xs bg-white rounded-3xl border border-slate-200 shadow-2xl p-4 space-y-2 font-sans"
           >
-            <h4 className="text-xs font-bold text-slate-400 px-2 mb-2">
+            <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-2 mb-2">
               {placeholder}
             </h4>
             <div className="space-y-1 max-h-60 overflow-y-auto">
@@ -320,7 +277,7 @@ export const QuickEntryView: React.FC = () => {
   const { expenses } = useExpenses();
   const { transfers } = useTransfers();
   const { openDebts, debts } = useDebts();
-  const { cycle, stats, dailySpend } = useBudgetCycle();
+  const { cycle, stats } = useBudgetCycle();
   const { currency: defaultAppCurrency, format } = useCurrency();
 
   const { user } = useUser();
@@ -475,14 +432,14 @@ export const QuickEntryView: React.FC = () => {
     (mode !== 'settle' || selectedGroup !== undefined);
 
   const saveLabel = editingId
-    ? 'Update expense'
+    ? 'Update Expense'
     : mode === 'expense'
-      ? 'Save expense'
+      ? 'Save Expense'
       : mode === 'withdraw'
-        ? 'Move money'
+        ? 'Move Money'
         : mode === 'lend'
-          ? 'Save loan'
-          : 'Settle debt';
+          ? 'Save Loan'
+          : 'Settle Debt';
 
   const itemSuggestions = useMemo(
     () => buildSuggestions(expenses, category, itemName),
@@ -1044,47 +1001,42 @@ export const QuickEntryView: React.FC = () => {
   }));
 
   return (
-    <div className="w-full max-w-md mx-auto px-3 sm:px-4 py-4 space-y-4 font-sans">
-      <div className="flex items-end justify-between gap-6 px-1">
-        <div className="min-w-0">
-          <p className="text-[13px] text-slate-600">Spent today</p>
-          <p className="mt-0.5 flex items-baseline gap-1.5">
+    <div className="w-full max-w-md mx-auto px-4 py-4 space-y-6 font-sans">
+      <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white border border-slate-200 shadow-xs">
+        <div className="flex flex-col">
+          <div className="flex items-center gap-2">
+            <div className={cn('w-2 h-2 rounded-full', isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500')} />
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+              Today's Allowance
+            </span>
+          </div>
+          <div className="flex items-baseline gap-1 mt-0.5">
             <span
               className={cn(
-                'figure text-2xl font-bold leading-none',
-                stats && stats.spentToday > stats.dailyAllowance ? 'text-rose-600' : 'text-slate-900'
+                'text-base font-mono font-extrabold tracking-tight',
+                stats && stats.spentToday > stats.dailyAllowance ? 'text-rose-600' : 'text-emerald-600'
               )}
             >
               {stats ? format(stats.spentToday) : '—'}
             </span>
-            <span className="text-[13px] text-slate-600">of {stats ? format(stats.dailyAllowance) : '—'}</span>
-          </p>
+            <span className="text-[10px] text-slate-400">/ {stats ? format(stats.dailyAllowance) : '—'}</span>
+          </div>
         </div>
 
-        {stats && (
-          <div className="w-32 shrink-0 text-emerald-700">
-            <PulseTrace
-              compact
-              days={dailySpend}
-              totalDays={stats.totalDays}
-              dailyAllowance={stats.dailyAllowance}
-              format={format}
-            />
-            <p className="text-right text-[12px] text-slate-600">{format(spentThisCycle)} this cycle</p>
-          </div>
-        )}
+        <div className="text-right">
+          <span className="text-sm font-mono font-bold text-slate-900 tracking-tight">
+            {format(spentThisCycle)}
+          </span>
+          <p className="text-[10px] text-slate-400 font-mono mt-0.5">
+            Cycle total
+          </p>
+        </div>
       </div>
-
-      {!isOnline && (
-        <p className="rounded-2xl bg-amber-100 px-3.5 py-2.5 text-[13px] text-amber-800">
-          You're offline. Entries are saved on this phone and sync later.
-        </p>
-      )}
 
       <form
         ref={formRef}
         onSubmit={handleSave}
-        className="relative bg-white rounded-3xl p-4 sm:p-5 space-y-6"
+        className="relative bg-white border border-slate-200 rounded-3xl p-6 shadow-xl shadow-slate-200/50 space-y-5"
       >
         {editingId && (
           <div
@@ -1116,7 +1068,7 @@ export const QuickEntryView: React.FC = () => {
               </button>
             </div>
             {editingIsDebt && (
-              <div className="flex items-start gap-1.5 text-[11px] text-slate-600 leading-snug">
+              <div className="flex items-start gap-1.5 text-[10px] text-slate-600 leading-snug">
                 <TriangleAlert className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-600" />
                 <p>Modifying this will update the wallet movement and recalculate the corresponding debt share.</p>
               </div>
@@ -1124,117 +1076,127 @@ export const QuickEntryView: React.FC = () => {
           </div>
         )}
 
-        {!editingId && (
-          <div className="grid grid-cols-4 border-b border-slate-200" role="group" aria-label="Entry type">
-            {MODES.map((m) => {
-              const active = mode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => handleModeChange(m.id)}
-                  className={cn(
-                    '-mb-px border-b-[3px] pt-1 pb-2.5 text-[15px] max-[359px]:text-[13px] transition-colors cursor-pointer',
-                    active
-                      ? 'border-emerald-600 font-bold text-slate-900'
-                      : 'border-transparent font-medium text-slate-500 hover:text-slate-900'
-                  )}
-                >
-                  {m.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
         <div>
-          <label className="flex items-baseline gap-2">
-            <input
-              ref={inputRef}
-              type="text"
-              inputMode="decimal"
-              aria-label="Amount"
-              value={amountStr}
-              onChange={(e) => setAmountStr(e.target.value)}
-              placeholder="0"
-              style={{ fontStretch: amountStretch(amountStr.length) }}
-              className="min-w-0 flex-1 bg-transparent text-7xl leading-none font-bold tracking-tight text-slate-900 placeholder-slate-300 focus:outline-none selection:bg-emerald-500/25"
-              autoFocus
-            />
-            <span className="shrink-0 text-2xl font-semibold text-slate-400">
-              {AMOUNT_UNITS[defaultAppCurrency] ?? defaultAppCurrency}
-            </span>
-          </label>
+          <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-1">
+            Amount
+          </span>
+          <div className="text-center py-1">
+            <div className="inline-flex items-center justify-center gap-2 max-w-full">
+              <input
+                ref={inputRef}
+                type="text"
+                inputMode="decimal"
+                value={amountStr}
+                onChange={(e) => setAmountStr(e.target.value)}
+                placeholder="0"
+                className="w-full max-w-[280px] bg-transparent text-center font-mono text-5xl font-extrabold text-slate-900 placeholder-slate-300 focus:outline-none tracking-tight selection:bg-emerald-500/20"
+                autoFocus
+              />
+            </div>
 
-          {!isExpression && defaultAppCurrency !== 'ALL' && parsedAmount > 0 && (
-            <p className="mt-1 text-[13px] text-slate-600">about {formatCurrency(normalizedALL, 'ALL')}</p>
-          )}
-
-          <div className="mt-5 flex items-center justify-between gap-2">
-            {quickMoneyFor(defaultAppCurrency).map(({ value, look }) => (
-              <button
-                key={value}
-                type="button"
-                aria-label={`Add ${value}`}
-                onClick={() => handleQuickAdd(value)}
-                className={cn(
-                  'flex shrink-0 items-center justify-center text-[15px] font-bold transition-transform cursor-pointer active:scale-90',
-                  look
-                )}
-              >
-                {value}
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-2.5 flex h-10 overflow-hidden rounded-xl bg-slate-50">
-            {[
-              { label: '+', op: '+', name: 'Plus' },
-              { label: '−', op: '-', name: 'Minus' },
-              { label: '×', op: '*', name: 'Times' },
-              { label: '÷', op: '/', name: 'Divided by' },
-              { label: '(', op: '(', name: 'Open bracket' },
-              { label: ')', op: ')', name: 'Close bracket' },
-            ].map(({ label, op, name }) => (
-              <button
-                key={op}
-                type="button"
-                aria-label={name}
-                onClick={() => handleInsertOperator(op)}
-                className="flex-1 text-[17px] font-medium text-slate-600 transition-colors cursor-pointer hover:bg-slate-100 active:bg-slate-200"
-              >
-                {label}
-              </button>
-            ))}
-            {isExpression ? (
-              <button
-                type="button"
-                onClick={handleResolveMath}
-                className="shrink-0 bg-emerald-600 px-3 text-[15px] font-bold text-white transition-colors cursor-pointer hover:bg-emerald-700"
-                title="Work out the sum"
-              >
-                = {parsedAmount}
-              </button>
-            ) : (
-              <button
-                type="button"
-                aria-label="Clear amount"
-                disabled={!amountStr}
-                onClick={() => setAmountStr('')}
-                className="flex flex-1 items-center justify-center text-slate-600 transition-colors cursor-pointer hover:bg-slate-100 disabled:cursor-default disabled:text-slate-300"
-              >
-                <RotateCcw className="h-4 w-4" />
-              </button>
+            {isExpression && parsedAmount > 0 && (
+              <p className="text-xs font-mono text-emerald-600 mt-1 font-semibold flex items-center justify-center gap-1">
+                <Calculator className="w-3 h-3" />= {format(convertToALL(parsedAmount, defaultAppCurrency))}
+              </p>
             )}
+
+            {!isExpression && defaultAppCurrency !== 'ALL' && parsedAmount > 0 && (
+              <p className="text-xs font-mono text-emerald-600 mt-1 font-semibold">
+                ≈ {formatCurrency(normalizedALL, 'ALL')} base Lek
+              </p>
+            )}
+
+            <div className="flex items-center justify-center gap-1.5 mt-3 flex-wrap">
+              {(defaultAppCurrency === 'ALL' ? [50, 100, 200, 500, 1000] : [1, 2, 5, 10, 20]).map((step) => (
+                <button
+                  key={step}
+                  type="button"
+                  onClick={() => handleQuickAdd(step)}
+                  className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-[11px] font-mono font-semibold text-slate-600 transition-all cursor-pointer active:scale-95"
+                >
+                  +{step}
+                </button>
+              ))}
+              {parsedAmount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setAmountStr('')}
+                  className="px-2 py-1 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 text-[11px] font-medium transition-colors cursor-pointer"
+                  title="Clear"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center justify-center gap-1.5 mt-2 flex-wrap">
+              {[
+                { label: '+', op: '+' },
+                { label: '−', op: '-' },
+                { label: '×', op: '*' },
+                { label: '÷', op: '/' },
+                { label: '(', op: '(' },
+                { label: ')', op: ')' },
+              ].map(({ label, op }) => (
+                <button
+                  key={op}
+                  type="button"
+                  onClick={() => handleInsertOperator(op)}
+                  className="w-8 h-7 flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-mono font-bold text-slate-700 transition-all cursor-pointer active:scale-95"
+                  title={`Insert ${label}`}
+                >
+                  {label}
+                </button>
+              ))}
+              {isExpression && (
+                <button
+                  type="button"
+                  onClick={handleResolveMath}
+                  className="px-2.5 h-7 flex items-center justify-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-mono font-bold transition-all cursor-pointer active:scale-95 shadow-xs"
+                  title="Evaluate expression"
+                >
+                  <span>=</span>
+                  <span>{parsedAmount}</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
+
+        {!editingId && (
+          <div>
+            <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-2">
+              Entry Type
+            </span>
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-100 border border-slate-200">
+              {MODES.map((m) => {
+                const active = mode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => handleModeChange(m.id)}
+                    className={cn(
+                      'flex flex-col items-center gap-0.5 py-2 rounded-xl text-[10px] font-bold transition-colors cursor-pointer',
+                      active
+                        ? 'bg-white text-emerald-600 shadow-xs'
+                        : 'text-slate-400 hover:text-slate-600'
+                    )}
+                  >
+                    {m.icon}
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {mode === 'expense' && (
           <>
             <div className="space-y-3">
               <div>
-                <span className="block text-[14px] font-semibold text-slate-800 mb-2">
+                <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-2">
                   Category
                 </span>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -1245,16 +1207,15 @@ export const QuickEntryView: React.FC = () => {
                       <button
                         key={cat}
                         type="button"
-                        aria-pressed={selected}
                         onClick={() => handleCategoryChange(cat)}
                         className={cn(
-                          'flex h-11 items-center gap-2 px-2.5 max-[359px]:justify-center max-[359px]:px-1 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer min-w-0',
+                          'flex items-center gap-1.5 py-2 px-2.5 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer min-w-0',
                           selected
-                            ? 'bg-emerald-700 text-white'
-                            : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
+                            ? 'bg-emerald-50 border-emerald-500 text-emerald-700 font-bold shadow-xs'
+                            : 'bg-slate-50 border-slate-200/80 text-slate-600 hover:bg-slate-100'
                         )}
                       >
-                        <span className={cn('shrink-0 max-[359px]:hidden', selected ? 'text-white' : 'text-slate-500')}>
+                        <span className={cn('shrink-0', selected ? 'text-emerald-600' : 'text-slate-400')}>
                           {CATEGORY_ICONS[cat]}
                         </span>
                         <span className="truncate">{displayLabel}</span>
@@ -1266,7 +1227,7 @@ export const QuickEntryView: React.FC = () => {
             </div>
 
             <div>
-              <span className="block text-[14px] font-semibold text-slate-800 mb-2">
+              <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-2">
                 Details
               </span>
               <input
@@ -1276,7 +1237,7 @@ export const QuickEntryView: React.FC = () => {
                 onFocus={() => setIsItemFocused(true)}
                 onBlur={() => setIsItemFocused(false)}
                 placeholder={CATEGORY_CONFIG[category]?.itemPlaceholder || CATEGORY_CONFIG.Other.itemPlaceholder}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-3 text-base text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:bg-white transition-colors"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:bg-white transition-colors"
               />
               {itemSuggestions.length > 0 && (isItemFocused || itemName.length === 0) && (
                 <div className="flex flex-wrap gap-1.5 mt-2">
@@ -1286,7 +1247,7 @@ export const QuickEntryView: React.FC = () => {
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => setItemName(s.name)}
-                      className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[13px] font-medium text-slate-700 hover:text-slate-900 cursor-pointer transition-colors"
+                      className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer transition-colors"
                     >
                       {s.name}
                     </button>
@@ -1296,18 +1257,18 @@ export const QuickEntryView: React.FC = () => {
             </div>
 
             <div>
-              <span className="block text-[14px] font-semibold text-slate-800 mb-2">
-                Paid with
+              <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-2">
+                Paid With
               </span>
-              <div className="inline-flex w-full p-1 rounded-2xl bg-slate-100">
+              <div className="inline-flex w-full p-1 rounded-2xl bg-slate-100 border border-slate-200">
                 <button
                   type="button"
                   onClick={() => setPayMethod('Cash')}
                   className={cn(
-                    'flex-1 flex items-center justify-center gap-1.5 px-2 h-10 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors cursor-pointer',
+                    'flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
                     payMethod === 'Cash'
-                      ? 'bg-white text-slate-900 shadow-xs font-bold'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-white text-teal-700 shadow-xs font-bold'
+                      : 'text-slate-400 hover:text-slate-600'
                   )}
                 >
                   <Banknote className="w-3.5 h-3.5" />
@@ -1317,10 +1278,10 @@ export const QuickEntryView: React.FC = () => {
                   type="button"
                   onClick={() => setPayMethod('Card')}
                   className={cn(
-                    'flex-1 flex items-center justify-center gap-1.5 px-2 h-10 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors cursor-pointer',
+                    'flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
                     payMethod === 'Card'
-                      ? 'bg-white text-slate-900 shadow-xs font-bold'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-white text-rose-700 shadow-xs font-bold'
+                      : 'text-slate-400 hover:text-slate-600'
                   )}
                 >
                   <CreditCard className="w-3.5 h-3.5" />
@@ -1330,43 +1291,40 @@ export const QuickEntryView: React.FC = () => {
                   type="button"
                   onClick={() => setPayMethod('SomeoneElse')}
                   className={cn(
-                    'flex-1 flex items-center justify-center gap-1.5 px-2 h-10 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors cursor-pointer',
+                    'flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
                     payMethod === 'SomeoneElse'
-                      ? 'bg-white text-slate-900 shadow-xs font-bold'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-white text-emerald-700 shadow-xs font-bold'
+                      : 'text-slate-400 hover:text-slate-600'
                   )}
                 >
                   <Handshake className="w-3.5 h-3.5" />
-                  Someone else
+                  Someone Else
                 </button>
               </div>
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="mr-auto text-[14px] font-semibold text-slate-800">Take it from</span>
+              <div className="flex items-center gap-1.5 px-1">
                 <button
                   type="button"
-                  aria-pressed={!isOtherActive}
                   onClick={handleSelectDailyBudget}
                   className={cn(
-                    'h-9 px-3.5 rounded-full border text-[13px] font-semibold cursor-pointer transition-colors',
+                    'px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer transition-colors',
                     !isOtherActive
-                      ? 'bg-emerald-700 border-emerald-700 text-white'
-                      : 'bg-white border-slate-300 text-slate-600 hover:text-slate-900'
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
+                      : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800'
                   )}
                 >
-                  Daily budget
+                  Daily Budget
                 </button>
                 <button
                   type="button"
-                  aria-pressed={isOtherActive}
                   onClick={handleSelectOtherStash}
                   className={cn(
-                    'h-9 px-3.5 rounded-full border text-[13px] font-semibold cursor-pointer transition-colors',
+                    'px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer transition-colors',
                     isOtherActive
-                      ? 'bg-emerald-700 border-emerald-700 text-white'
-                      : 'bg-white border-slate-300 text-slate-600 hover:text-slate-900'
+                      ? 'bg-emerald-600 border-emerald-600 text-white'
+                      : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800'
                   )}
                 >
                   Other
@@ -1385,7 +1343,7 @@ export const QuickEntryView: React.FC = () => {
                         aria-pressed={selected}
                         onClick={() => handleSelectStash(cat)}
                         className={cn(
-                          'flex h-10 items-center justify-center gap-1 px-1 rounded-xl border text-[12px] font-semibold transition-colors cursor-pointer min-w-0',
+                          'flex items-center justify-center gap-1 py-1.5 px-1 rounded-xl border text-[10px] font-semibold transition-colors cursor-pointer min-w-0',
                           selected
                             ? 'bg-emerald-50 border-emerald-500 text-emerald-800 font-bold'
                             : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
@@ -1401,21 +1359,24 @@ export const QuickEntryView: React.FC = () => {
 
             {(payMethod === 'Cash' || payMethod === 'Card') && (
               <div>
+                <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-2">
+                  Split
+                </span>
                 {!isSplitWithFriend ? (
                   <button
                     type="button"
                     onClick={() => setIsSplitWithFriend(true)}
-                    className="w-full h-11 px-3 rounded-2xl border border-slate-300 hover:bg-slate-50 text-slate-800 text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    className="w-full py-2.5 px-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs"
                   >
                     <Users className="w-4 h-4 text-emerald-600" />
-                    <span>Split with a friend</span>
+                    <span>Split portion with a friend</span>
                   </button>
                 ) : (
-                  <div className="p-4 rounded-3xl bg-slate-50 space-y-3.5 animate-in fade-in">
+                  <div className="p-4 rounded-3xl bg-slate-50 border border-emerald-200 space-y-3.5 animate-in fade-in">
                     <div className="flex items-center justify-between pb-1 border-b border-slate-200">
-                      <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                         <Users className="w-4 h-4 text-emerald-600" />
-                        Split with a friend
+                        Partial Expense Sharing
                       </span>
                       <button
                         type="button"
@@ -1428,14 +1389,14 @@ export const QuickEntryView: React.FC = () => {
                         className="text-xs text-slate-600 hover:text-slate-900 font-bold cursor-pointer flex items-center gap-0.5"
                       >
                         <X className="w-3.5 h-3.5" />
-                        Remove
+                        Remove Split
                       </button>
                     </div>
 
                     {!editingId && convexGroups.length > 0 && (
                       <div>
-                        <span className="block text-[13px] font-semibold text-slate-700 mb-1">
-                          Add to a Divvy group (optional)
+                        <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                          Mirror to Divvy Group (Optional)
                         </span>
                         <StyledSelect
                           value={splitSyncGroupId}
@@ -1443,18 +1404,18 @@ export const QuickEntryView: React.FC = () => {
                             setSplitSyncGroupId(val);
                             setFriendName('');
                           }}
-                          placeholder="Just for me"
+                          placeholder="— Personal Only —"
                           options={groupOptions}
                         />
                       </div>
                     )}
 
                     <div>
-                      <span className="text-[13px] font-semibold text-slate-700 mb-1 flex items-center gap-1">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
                         <span>Who owes you?</span>
                         {splitSyncGroupId && (
-                          <span className="text-emerald-600 font-semibold text-[11px] flex items-center gap-0.5">
-                            <UserCheck className="w-3 h-3" /> Group members only
+                          <span className="text-emerald-600 font-semibold text-[9px] flex items-center gap-0.5">
+                            <UserCheck className="w-3 h-3" /> Group Filter Active
                           </span>
                         )}
                       </span>
@@ -1463,7 +1424,7 @@ export const QuickEntryView: React.FC = () => {
                         <StyledSelect
                           value={friendName}
                           onChange={setFriendName}
-                          placeholder="Choose a member"
+                          placeholder="Select Group Member"
                           options={splitGroupMembers.map((m: string) => ({
                             value: m,
                             label: m,
@@ -1476,7 +1437,7 @@ export const QuickEntryView: React.FC = () => {
                             type="text"
                             value={friendName}
                             onChange={(e) => setFriendName(e.target.value)}
-                            placeholder="Name"
+                            placeholder="Person Name"
                             className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500"
                           />
                           <SuggestionChips
@@ -1490,8 +1451,8 @@ export const QuickEntryView: React.FC = () => {
 
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <label className="text-[12px] font-bold text-slate-700 leading-tight min-w-0">
-                          Their share
+                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider leading-tight min-w-0">
+                          Their Owed Share:
                         </label>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <input
@@ -1509,25 +1470,25 @@ export const QuickEntryView: React.FC = () => {
 
                       {parsedAmount > 0 && (
                         <div className="flex items-center gap-1.5 pt-0.5 flex-wrap">
-                          <span className="text-[11px] text-slate-500 font-bold">Quick split:</span>
+                          <span className="text-[10px] text-slate-500 font-bold">Quick split:</span>
                           <button
                             type="button"
                             onClick={() => setFriendShareStr(String(Math.round((parsedAmount / 2) * 100) / 100))}
-                            className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                            className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
                           >
                             50% ({Math.round(parsedAmount / 2)} {defaultAppCurrency})
                           </button>
                           <button
                             type="button"
                             onClick={() => setFriendShareStr(String(Math.round((parsedAmount / 3) * 100) / 100))}
-                            className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                            className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
                           >
                             33% ({Math.round(parsedAmount / 3)} {defaultAppCurrency})
                           </button>
                           <button
                             type="button"
                             onClick={() => setFriendShareStr(String(Math.round((parsedAmount * 0.25) * 100) / 100))}
-                            className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                            className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
                           >
                             25% ({Math.round(parsedAmount * 0.25)} {defaultAppCurrency})
                           </button>
@@ -1536,18 +1497,18 @@ export const QuickEntryView: React.FC = () => {
                     </div>
 
                     {parsedAmount > 0 && friendShareAmount > 0 && (
-                      <div className="p-3 rounded-2xl bg-white border border-slate-200 text-[12px] text-slate-700 space-y-1 font-sans shadow-2xs">
+                      <div className="p-3 rounded-2xl bg-white border border-slate-200 text-[11px] text-slate-700 space-y-1 font-sans shadow-2xs">
                         <div className="flex justify-between items-center">
-                          <span className="text-slate-500 font-medium">Total paid ({payMethod === 'Card' ? 'bank' : 'cash'})</span>
+                          <span className="text-slate-500 font-medium">Total Paid ({payMethod}):</span>
                           <span className="font-mono font-bold text-slate-900">{format(parsedAmount)}</span>
                         </div>
                         <div className="flex justify-between items-center text-slate-700">
-                          <span className="font-medium">{friendName || 'Friend'} owes you</span>
+                          <span className="font-medium">Owed by {friendName || 'Friend'} (Debt Created):</span>
                           <span className="font-mono font-bold">+{formatCurrency(friendShareAmount, defaultAppCurrency)}</span>
                         </div>
                         <div className="flex justify-between items-center pt-1 border-t border-slate-100 text-emerald-700">
-                          <span className="font-bold">From your daily budget</span>
-                          <span className="font-mono font-bold">
+                          <span className="font-bold">Hits Your Daily Budget:</span>
+                          <span className="font-mono font-extrabold">
                             {formatCurrency(
                               isOtherActive ? 0 : Math.max(0, parsedAmount - friendShareAmount),
                               defaultAppCurrency
@@ -1562,23 +1523,23 @@ export const QuickEntryView: React.FC = () => {
             )}
 
             {payMethod === 'SomeoneElse' && (
-              <div className="pt-2 p-4 rounded-3xl bg-slate-50 space-y-3.5">
+              <div className="pt-2 p-4 rounded-3xl bg-slate-50 border border-slate-200 space-y-3.5">
                 <div className="flex items-center justify-between pb-1 border-b border-slate-200">
-                  <span className="text-[12px] font-bold text-slate-800 flex items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                     <Handshake className="w-4 h-4 text-emerald-600" />
-                    Someone else paid
+                    Someone Else Paid For Me
                   </span>
                 </div>
 
                 <div>
-                  <span className="block text-[13px] font-semibold text-slate-700 mb-1">
+                  <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
                     Who paid?
                   </span>
                   <input
                     type="text"
                     value={payerName}
                     onChange={(e) => setPayerName(e.target.value)}
-                    placeholder="Name"
+                    placeholder="Payer Name"
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500"
                   />
                   <SuggestionChips
@@ -1590,8 +1551,8 @@ export const QuickEntryView: React.FC = () => {
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="text-[12px] font-bold text-slate-700 leading-tight min-w-0">
-                      Your share
+                    <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider leading-tight min-w-0">
+                      Your Personal Share (You Owe):
                     </label>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <input
@@ -1609,18 +1570,18 @@ export const QuickEntryView: React.FC = () => {
 
                   {parsedAmount > 0 && (
                     <div className="flex items-center gap-1.5 pt-0.5 flex-wrap">
-                      <span className="text-[11px] text-slate-500 font-bold">Quick split:</span>
+                      <span className="text-[10px] text-slate-500 font-bold">Quick split:</span>
                       <button
                         type="button"
                         onClick={() => setShareAmountStr(String(Math.round((parsedAmount / 2) * 100) / 100))}
-                        className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                        className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
                       >
                         50% ({Math.round(parsedAmount / 2)} {defaultAppCurrency})
                       </button>
                       <button
                         type="button"
                         onClick={() => setShareAmountStr(String(parsedAmount))}
-                        className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                        className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
                       >
                         100% ({parsedAmount} {defaultAppCurrency})
                       </button>
@@ -1629,29 +1590,29 @@ export const QuickEntryView: React.FC = () => {
                 </div>
 
                 {parsedAmount > 0 && (
-                  <div className="p-3 rounded-2xl bg-white border border-slate-200 text-[12px] text-slate-700 space-y-1 font-sans">
+                  <div className="p-3 rounded-2xl bg-white border border-slate-200 text-[11px] text-slate-700 space-y-1 font-sans">
                     <div className="flex justify-between items-center text-slate-500">
-                      <span>Total bill</span>
+                      <span>Total Payer Bill:</span>
                       <span className="font-mono font-bold">{format(parsedAmount)}</span>
                     </div>
                     <div className="flex justify-between items-center text-slate-700">
-                      <span>You owe {payerName || 'them'}</span>
+                      <span>Debt Owed to {payerName || 'Payer'}:</span>
                       <span className="font-mono font-bold">-{formatCurrency(hasShare ? shareAmount : parsedAmount, defaultAppCurrency)}</span>
                     </div>
                     <div className="flex justify-between items-center pt-1 border-t border-slate-100 text-emerald-700">
-                      <span className="font-bold">From your daily budget</span>
-                      <span className="font-mono font-bold">{formatCurrency(hasShare ? shareAmount : parsedAmount, defaultAppCurrency)}</span>
+                      <span className="font-bold">Hits Your Daily Budget:</span>
+                      <span className="font-mono font-extrabold">{formatCurrency(hasShare ? shareAmount : parsedAmount, defaultAppCurrency)}</span>
                     </div>
-                    <p className="text-[11px] text-slate-400 pt-0.5">
-                      Your wallet doesn't change until you pay them back.
+                    <p className="text-[10px] text-slate-400 italic pt-0.5">
+                      Immediate wallet change: 0 L (Wallet hits only when debt is settled)
                     </p>
                   </div>
                 )}
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[14px] font-semibold text-slate-800">
+            <div className="flex items-center justify-between gap-2 px-1 pt-1">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 Date
               </span>
               <div className="flex items-center gap-2">
@@ -1659,7 +1620,7 @@ export const QuickEntryView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setDateOverride(null)}
-                    className="text-[12px] text-emerald-600 hover:underline cursor-pointer font-bold"
+                    className="text-[11px] text-emerald-600 hover:underline cursor-pointer font-bold"
                   >
                     Today
                   </button>
@@ -1673,7 +1634,7 @@ export const QuickEntryView: React.FC = () => {
                     setDateOverride(v && v !== todayStr ? v : null);
                   }}
                   className={cn(
-                    'bg-slate-50 border rounded-xl px-3 h-10 text-[14px] font-mono focus:outline-none focus:bg-white',
+                    'bg-slate-50 border rounded-xl px-2 py-1 text-[11px] font-mono focus:outline-none focus:bg-white',
                     dateOverride
                       ? 'border-amber-400 text-amber-700 font-bold'
                       : 'border-slate-200 text-slate-600'
@@ -1686,33 +1647,33 @@ export const QuickEntryView: React.FC = () => {
 
         {mode === 'withdraw' && (
           <div className="space-y-3">
-            <span className="block text-[14px] font-semibold text-slate-800">
-              Direction
+            <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1">
+              Transfer Direction
             </span>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setWithdrawDirection('BankToCash')}
                 className={cn(
-                  'h-12 px-3 rounded-2xl border text-[14px] font-semibold transition-all cursor-pointer',
+                  'p-3 rounded-2xl border text-xs font-bold transition-all cursor-pointer',
                   withdrawDirection === 'BankToCash'
-                    ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
+                    ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-xs'
                     : 'bg-white border-slate-200 text-slate-500'
                 )}
               >
-                Bank to cash
+                Bank → Cash (Withdraw)
               </button>
               <button
                 type="button"
                 onClick={() => setWithdrawDirection('CashToBank')}
                 className={cn(
-                  'h-12 px-3 rounded-2xl border text-[14px] font-semibold transition-all cursor-pointer',
+                  'p-3 rounded-2xl border text-xs font-bold transition-all cursor-pointer',
                   withdrawDirection === 'CashToBank'
-                    ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
+                    ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-xs'
                     : 'bg-white border-slate-200 text-slate-500'
                 )}
               >
-                Cash to bank
+                Cash → Bank (Deposit)
               </button>
             </div>
           </div>
@@ -1722,8 +1683,8 @@ export const QuickEntryView: React.FC = () => {
           <div className="space-y-3">
             {convexGroups.length > 0 && (
               <div>
-                <span className="block text-[14px] font-semibold text-slate-800 mb-1.5">
-                  Add to a Divvy group (optional)
+                <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-1.5">
+                  Record in Divvy Group (Optional)
                 </span>
                 <StyledSelect
                   value={lendSyncGroupId}
@@ -1731,18 +1692,18 @@ export const QuickEntryView: React.FC = () => {
                     setLendSyncGroupId(val);
                     setLendPerson('');
                   }}
-                  placeholder="Just for me"
+                  placeholder="— Personal Only —"
                   options={groupOptions}
                 />
               </div>
             )}
 
             <div>
-              <span className="text-[14px] font-semibold text-slate-800 mb-1.5 flex items-center gap-1">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-1.5 flex items-center gap-1">
                 <span>Person</span>
                 {lendSyncGroupId && (
-                  <span className="text-emerald-600 font-semibold text-[11px] flex items-center gap-0.5">
-                    <UserCheck className="w-3 h-3" /> Group members only
+                  <span className="text-emerald-600 font-semibold text-[9px] flex items-center gap-0.5">
+                    <UserCheck className="w-3 h-3" /> Group Filter Active
                   </span>
                 )}
               </span>
@@ -1751,7 +1712,7 @@ export const QuickEntryView: React.FC = () => {
                 <StyledSelect
                   value={lendPerson}
                   onChange={setLendPerson}
-                  placeholder="Choose a member"
+                  placeholder="Select Group Member"
                   options={lendGroupMembers.map((m: string) => ({
                     value: m,
                     label: m,
@@ -1777,17 +1738,17 @@ export const QuickEntryView: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <span className="block text-[14px] font-semibold text-slate-800">
-                Who lent?
+              <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1">
+                Loan Direction
               </span>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setLendDirection('OwedToMe')}
                   className={cn(
-                    'flex items-center justify-center gap-1.5 h-12 rounded-2xl border text-[14px] font-semibold transition-all cursor-pointer',
+                    'flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer',
                     lendDirection === 'OwedToMe'
-                      ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-xs'
                       : 'bg-white border-slate-200 text-slate-500'
                   )}
                 >
@@ -1798,9 +1759,9 @@ export const QuickEntryView: React.FC = () => {
                   type="button"
                   onClick={() => setLendDirection('iOwe')}
                   className={cn(
-                    'flex items-center justify-center gap-1.5 h-12 rounded-2xl border text-[14px] font-semibold transition-all cursor-pointer',
+                    'flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer',
                     lendDirection === 'iOwe'
-                      ? 'bg-rose-50 border-rose-500 text-rose-700'
+                      ? 'bg-rose-50 border-rose-500 text-rose-700 shadow-xs'
                       : 'bg-white border-slate-200 text-slate-500'
                   )}
                 >
@@ -1811,18 +1772,18 @@ export const QuickEntryView: React.FC = () => {
             </div>
 
             <div>
-              <span className="block text-[14px] font-semibold text-slate-800 mb-1.5">
-                Paid with
+              <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-1.5">
+                Money Moved Via
               </span>
-              <div className="inline-flex w-full p-1 rounded-2xl bg-slate-100">
+              <div className="inline-flex w-full p-1 rounded-2xl bg-slate-100 border border-slate-200">
                 <button
                   type="button"
                   onClick={() => setPayMethod('Cash')}
                   className={cn(
-                    'flex-1 flex items-center justify-center gap-1.5 h-10 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer',
+                    'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
                     payMethod === 'Cash'
-                      ? 'bg-white text-slate-900 shadow-xs font-bold'
-                      : 'text-slate-500'
+                      ? 'bg-white text-teal-700 font-bold shadow-xs'
+                      : 'text-slate-400'
                   )}
                 >
                   <Banknote className="w-3.5 h-3.5" />
@@ -1832,10 +1793,10 @@ export const QuickEntryView: React.FC = () => {
                   type="button"
                   onClick={() => setPayMethod('Card')}
                   className={cn(
-                    'flex-1 flex items-center justify-center gap-1.5 h-10 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer',
+                    'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
                     payMethod === 'Card'
-                      ? 'bg-white text-slate-900 shadow-xs font-bold'
-                      : 'text-slate-500'
+                      ? 'bg-white text-rose-700 font-bold shadow-xs'
+                      : 'text-slate-400'
                   )}
                 >
                   <CreditCard className="w-3.5 h-3.5" />
@@ -1845,7 +1806,7 @@ export const QuickEntryView: React.FC = () => {
             </div>
 
             <div>
-              <span className="block text-[14px] font-semibold text-slate-800 mb-1.5">
+              <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-1.5">
                 Note
               </span>
               <input
@@ -1853,7 +1814,7 @@ export const QuickEntryView: React.FC = () => {
                 value={lendNote}
                 onChange={(e) => setLendNote(e.target.value)}
                 placeholder="What is this for? (optional)"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-3 text-base text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:bg-white"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:bg-white"
               />
             </div>
           </div>
@@ -1863,12 +1824,12 @@ export const QuickEntryView: React.FC = () => {
           <div className="space-y-3">
             {debtGroups.length === 0 ? (
               <div className="text-center py-6 px-4 text-xs font-medium text-slate-500 rounded-2xl bg-slate-50 border border-slate-200">
-                No open debts. Record one under Expense or Lend.
+                No active debts found. Use Expense or Lend mode to create one.
               </div>
             ) : (
               <>
-                <span className="block text-[14px] font-semibold text-slate-800">
-                  Who are you settling with?
+                <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1">
+                  Select Person to Settle
                 </span>
                 <div className="space-y-1.5 max-h-48 overflow-y-auto">
                   {debtGroups.map((g) => {
@@ -1881,22 +1842,22 @@ export const QuickEntryView: React.FC = () => {
                         className={cn(
                           'w-full flex items-center justify-between p-3 rounded-2xl border text-xs font-bold transition-all cursor-pointer',
                           selected
-                            ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
+                            ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-xs'
                             : 'bg-white border-slate-200 text-slate-500 hover:text-slate-800'
                         )}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-7 h-7 rounded-xl bg-emerald-100 border border-emerald-200 flex items-center justify-center shrink-0">
-                            <span className="text-xs font-bold text-emerald-700">{g.name.charAt(0).toUpperCase()}</span>
+                            <span className="text-xs font-extrabold text-emerald-700">{g.name.charAt(0).toUpperCase()}</span>
                           </div>
                           <div className="text-left min-w-0">
                             <p className="text-xs font-bold truncate text-slate-900">{g.name}</p>
-                            <p className="text-[11px] text-slate-400 font-normal">
+                            <p className="text-[10px] text-slate-400 font-normal">
                               {g.net > 0 ? 'owes you' : g.net < 0 ? 'you owe' : 'even'}
                             </p>
                           </div>
                         </div>
-                        <p className={cn('text-sm font-mono font-bold shrink-0', g.net > 0 ? 'text-emerald-600' : g.net < 0 ? 'text-rose-600' : 'text-slate-500')}>
+                        <p className={cn('text-sm font-mono font-extrabold shrink-0', g.net > 0 ? 'text-emerald-600' : g.net < 0 ? 'text-rose-600' : 'text-slate-400')}>
                           {format(Math.abs(g.net))}
                         </p>
                       </button>
@@ -1906,18 +1867,18 @@ export const QuickEntryView: React.FC = () => {
 
                 {selectedGroup && (
                   <div>
-                    <span className="block text-[14px] font-semibold text-slate-800 mb-1.5">
-                      Paid with
+                    <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-1.5">
+                      Settled Via
                     </span>
-                    <div className="inline-flex w-full p-1 rounded-2xl bg-slate-100">
+                    <div className="inline-flex w-full p-1 rounded-2xl bg-slate-100 border border-slate-200">
                       <button
                         type="button"
                         onClick={() => setPayMethod('Cash')}
                         className={cn(
-                          'flex-1 flex items-center justify-center gap-1.5 h-10 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer',
+                          'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
                           payMethod === 'Cash'
-                            ? 'bg-white text-slate-900 shadow-xs font-bold'
-                            : 'text-slate-500'
+                            ? 'bg-white text-teal-700 font-bold shadow-xs'
+                            : 'text-slate-400'
                         )}
                       >
                         <Banknote className="w-3.5 h-3.5" />
@@ -1927,10 +1888,10 @@ export const QuickEntryView: React.FC = () => {
                         type="button"
                         onClick={() => setPayMethod('Card')}
                         className={cn(
-                          'flex-1 flex items-center justify-center gap-1.5 h-10 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer',
+                          'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
                           payMethod === 'Card'
-                            ? 'bg-white text-slate-900 shadow-xs font-bold'
-                            : 'text-slate-500'
+                            ? 'bg-white text-rose-700 font-bold shadow-xs'
+                            : 'text-slate-400'
                         )}
                       >
                         <CreditCard className="w-3.5 h-3.5" />
@@ -1943,9 +1904,9 @@ export const QuickEntryView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsDebtsPanelOpen(true)}
-                  className="text-[12px] font-bold text-emerald-700 hover:text-emerald-900 underline cursor-pointer"
+                  className="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 underline cursor-pointer"
                 >
-                  See all debts
+                  Manage all debts in full panel →
                 </button>
               </>
             )}
@@ -1957,19 +1918,21 @@ export const QuickEntryView: React.FC = () => {
             type="submit"
             disabled={!isValid || isSaving}
             className={cn(
-              'w-full h-14 rounded-2xl text-[17px] font-bold transition duration-150 active:scale-[0.98]',
+              'w-full py-4 px-6 rounded-2xl font-extrabold text-base transition-all duration-150 flex items-center justify-center gap-2 shadow-lg cursor-pointer active:scale-[0.98]',
               isValid
-                ? 'bg-emerald-600 text-white cursor-pointer hover:bg-emerald-700'
-                : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                ? 'bg-emerald-600 text-white shadow-emerald-500/20 hover:bg-emerald-700'
+                : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed shadow-none'
             )}
           >
-            {saveLabel}
+            <Zap className="w-5 h-5 fill-current" />
+            <span>{saveLabel}</span>
+            <ArrowRight className="w-4 h-4 ml-1" />
           </button>
         </div>
 
         {feedback && (
-          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-30 w-11/12 max-w-md bg-slate-900 text-white px-4 py-3 rounded-2xl text-[14px] font-semibold text-center shadow-xl flex items-center justify-center gap-2 animate-in fade-in slide-in-from-bottom-2">
-            <Check className="w-4 h-4 text-emerald-300" />
+          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-30 w-11/12 max-w-md bg-slate-900 border border-slate-700 text-white px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-center shadow-xl flex items-center justify-center gap-2 animate-in fade-in slide-in-from-bottom-2">
+            <Zap className="w-4 h-4 text-emerald-400 fill-emerald-400" />
             <span>{feedback}</span>
           </div>
         )}

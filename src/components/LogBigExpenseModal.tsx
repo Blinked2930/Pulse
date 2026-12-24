@@ -115,7 +115,7 @@ export const LogBigExpenseModal: React.FC<LogBigExpenseModalProps> = ({
                 </div>
 
                 <div>
-                    <p className="text-[11px] font-semibold text-slate-500 mb-1.5">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
                         Quick Select
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -127,7 +127,7 @@ export const LogBigExpenseModal: React.FC<LogBigExpenseModalProps> = ({
                                     type="button"
                                     onClick={() => handlePresetSelect(preset.label, preset.category)}
                                     className={cn(
-                                        'flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[12px] font-semibold transition-colors cursor-pointer',
+                                        'flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer',
                                         isSelected
                                             ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
                                             : 'bg-white border-slate-200 text-slate-500 hover:text-slate-900 hover:border-slate-300'
@@ -142,7 +142,7 @@ export const LogBigExpenseModal: React.FC<LogBigExpenseModalProps> = ({
                 </div>
 
                 <div>
-                    <label className="block text-[12px] font-semibold text-slate-500 mb-1.5">
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
                         Custom Label
                     </label>
                     <input
@@ -155,7 +155,7 @@ export const LogBigExpenseModal: React.FC<LogBigExpenseModalProps> = ({
                 </div>
 
                 <div>
-                    <label className="block text-[12px] font-semibold text-slate-500 mb-1.5">
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
                         Amount ({currency})
                     </label>
                     <input
@@ -170,7 +170,7 @@ export const LogBigExpenseModal: React.FC<LogBigExpenseModalProps> = ({
                 </div>
 
                 <div>
-                    <label className="block text-[12px] font-semibold text-slate-500 mb-1.5">
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
                         Paid With
                     </label>
                     <div className="grid grid-cols-2 gap-2">
@@ -204,7 +204,7 @@ export const LogBigExpenseModal: React.FC<LogBigExpenseModalProps> = ({
                 </div>
 
                 <div>
-                    <label className="block text-[12px] font-semibold text-slate-500 mb-1.5">
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
                         Date
                     </label>
                     <div className="flex items-center gap-2">
@@ -212,7 +212,7 @@ export const LogBigExpenseModal: React.FC<LogBigExpenseModalProps> = ({
                             <button
                                 type="button"
                                 onClick={() => setDateOverride(null)}
-                                className="text-[12px] text-emerald-600 hover:underline cursor-pointer"
+                                className="text-[11px] text-emerald-600 hover:underline cursor-pointer"
                             >
                                 Today
                             </button>
@@ -236,7 +236,7 @@ export const LogBigExpenseModal: React.FC<LogBigExpenseModalProps> = ({
                 </div>
 
                 {overpaid && (
-                    <div className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[12px] text-amber-800">
+                    <div className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
                         <TriangleAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                         <span>
                             This will put you {format(overpayAmount)} over your planned big expenses. That extra will come out of your remaining cycle budget.
