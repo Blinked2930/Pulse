@@ -28,14 +28,14 @@ const ClerkAccountSection: React.FC = () => {
 
     if (isSignedIn) {
         return (
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+            <div className="bg-white rounded-3xl p-4 space-y-3">
                 <div className="flex items-center gap-3">
                     <UserButton />
                     <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-slate-900 truncate">
                             {user?.primaryEmailAddress?.emailAddress || user?.fullName || 'Signed in'}
                         </p>
-                        <p className="text-[11px] text-slate-500 flex items-center gap-1">
+                        <p className="text-[12px] text-slate-500 flex items-center gap-1">
                             <Cloud className="w-3 h-3" /> Cloud sync enabled
                         </p>
                     </div>
@@ -52,10 +52,10 @@ const ClerkAccountSection: React.FC = () => {
     }
 
     return (
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <div className="bg-white rounded-3xl p-4 space-y-3">
             <div>
                 <p className="text-sm font-semibold text-slate-900">Cloud Sync</p>
-                <p className="text-[11px] text-slate-500 mt-1">
+                <p className="text-[12px] text-slate-500 mt-1">
                     Sign in to back up and sync your data across devices. Your PIN stays the same.
                 </p>
             </div>
@@ -147,17 +147,17 @@ export const SettingsView: React.FC = () => {
 
             {clerkEnabled && (
                 <section className="space-y-2">
-                    <h3 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">Account</h3>
+                    <h3 className="text-[15px] font-bold text-slate-900 px-1">Account</h3>
                     <ClerkAccountSection />
                 </section>
             )}
 
             <section className="space-y-2">
-                <h3 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">Preferences</h3>
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+                <h3 className="text-[15px] font-bold text-slate-900 px-1">Preferences</h3>
+                <div className="bg-white rounded-3xl p-4 space-y-3">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                         <p className="text-sm font-semibold text-slate-900">Default Currency</p>
-                        <span className="text-[10px] text-slate-400 font-mono">App Baseline</span>
+                        <span className="text-[11px] text-slate-400 font-mono">App Baseline</span>
                     </div>
                     <p className="text-xs text-slate-500 leading-relaxed">
                         Select your preferred primary currency for Quick Entry, budget math, and calculations.
@@ -191,15 +191,15 @@ export const SettingsView: React.FC = () => {
             </section>
 
             <section className="space-y-2">
-                <h3 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">Data Portability</h3>
-                <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+                <h3 className="text-[15px] font-bold text-slate-900 px-1">Data Portability</h3>
+                <div className="bg-white rounded-3xl overflow-hidden">
                     <button onClick={handleExportCSV} className="w-full flex items-center gap-3 p-4 hover:bg-slate-50 border-b border-slate-100 transition-colors cursor-pointer text-left">
                         <div className="w-8 h-8 rounded-xl bg-emerald-50 flex items-center justify-center shrink-0">
                             <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
                         </div>
                         <div>
                             <p className="text-sm font-semibold text-slate-900">Export CSV</p>
-                            <p className="text-[11px] text-slate-500">Expenses, debts, transfers, cycles.</p>
+                            <p className="text-[12px] text-slate-500">Expenses, debts, transfers, cycles.</p>
                         </div>
                     </button>
                     <button onClick={handleExportJSON} className="w-full flex items-center gap-3 p-4 hover:bg-slate-50 transition-colors cursor-pointer text-left">
@@ -208,15 +208,15 @@ export const SettingsView: React.FC = () => {
                         </div>
                         <div>
                             <p className="text-sm font-semibold text-slate-900">Export JSON</p>
-                            <p className="text-[11px] text-slate-500">Full raw data backup.</p>
+                            <p className="text-[12px] text-slate-500">Full raw data backup.</p>
                         </div>
                     </button>
                 </div>
             </section>
 
             <section className="space-y-2">
-                <h3 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">Exchange Rates (Fallback)</h3>
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
+                <h3 className="text-[15px] font-bold text-slate-900 px-1">Exchange Rates (Fallback)</h3>
+                <div className="bg-white rounded-3xl p-4 space-y-4">
                     <div className="flex items-center justify-between">
                         <span className="text-sm font-medium text-slate-700">1 EUR =</span>
                         <div className="flex items-center gap-2">
@@ -245,30 +245,30 @@ export const SettingsView: React.FC = () => {
             </section>
 
             <section className="space-y-2">
-                <h3 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">Security</h3>
-                <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+                <h3 className="text-[15px] font-bold text-slate-900 px-1">Security</h3>
+                <div className="bg-white rounded-3xl overflow-hidden">
                     <button onClick={lock} className="w-full flex items-center gap-3 p-4 hover:bg-slate-50 transition-colors cursor-pointer text-left">
                         <div className="w-8 h-8 rounded-xl bg-amber-50 flex items-center justify-center shrink-0">
                             <Lock className="w-4 h-4 text-amber-600" />
                         </div>
                         <div>
                             <p className="text-sm font-semibold text-slate-900">Lock App Now</p>
-                            <p className="text-[11px] text-slate-500">Require PIN to re-enter.</p>
+                            <p className="text-[12px] text-slate-500">Require PIN to re-enter.</p>
                         </div>
                     </button>
                 </div>
             </section>
 
             <section className="space-y-2">
-                <h3 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">Danger Zone</h3>
-                <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+                <h3 className="text-[15px] font-bold text-slate-900 px-1">Danger Zone</h3>
+                <div className="bg-white rounded-3xl overflow-hidden">
                     <button onClick={handleWipe} className="w-full flex items-center gap-3 p-4 hover:bg-rose-50 transition-colors cursor-pointer text-left">
                         <div className="w-8 h-8 rounded-xl bg-rose-50 flex items-center justify-center shrink-0">
                             <Trash2 className="w-4 h-4 text-rose-600" />
                         </div>
                         <div>
                             <p className="text-sm font-semibold text-rose-700">Reset Local Data</p>
-                            <p className="text-[11px] text-rose-500">Wipe Dexie and start fresh.</p>
+                            <p className="text-[12px] text-rose-500">Wipe Dexie and start fresh.</p>
                         </div>
                     </button>
                 </div>

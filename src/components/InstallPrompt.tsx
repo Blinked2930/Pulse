@@ -31,7 +31,7 @@ export default function InstallPrompt({ onBypass }: { onBypass: () => void }) {
       {/* Floating Language Toggle */}
       <button
         onClick={() => setLocalLang((l) => (l === 'en' ? 'sq' : 'en'))}
-        className="fixed top-6 right-6 z-[100] px-4 py-2.5 bg-white border border-slate-200 shadow-sm hover:bg-slate-50 text-slate-600 rounded-full font-black text-[10px] uppercase tracking-widest active:scale-95 transition-all flex items-center gap-2"
+        className="fixed top-6 right-6 z-[100] px-4 py-2.5 bg-white border border-slate-200 shadow-sm hover:bg-slate-50 text-slate-600 rounded-full font-bold text-[11px] active:scale-95 transition-all flex items-center gap-2"
       >
         <Globe size={14} className="text-emerald-600" />
         {localLang === 'en' ? 'SHQIP' : 'ENGLISH'}
@@ -41,7 +41,7 @@ export default function InstallPrompt({ onBypass }: { onBypass: () => void }) {
         <Smartphone size={32} className="text-emerald-600" />
       </div>
 
-      <h1 className="text-3xl font-black text-slate-900 mb-3 tracking-tight text-center leading-none">
+      <h1 className="text-3xl font-bold text-slate-900 mb-3 tracking-tight text-center leading-none">
         {localLang === 'sq' ? 'Instalo Pulse' : 'Install Pulse'}
       </h1>
       <p className="text-slate-500 text-center text-sm font-medium leading-relaxed max-w-xs mb-10">
@@ -74,7 +74,7 @@ export default function InstallPrompt({ onBypass }: { onBypass: () => void }) {
             <X size={16} />
           </button>
 
-          <h2 className="text-2xl font-black text-slate-900 mb-2">
+          <h2 className="text-2xl font-bold text-slate-900 mb-2">
             {device === 'ios'
               ? localLang === 'sq'
                 ? 'Instalimi në iOS'
@@ -85,11 +85,11 @@ export default function InstallPrompt({ onBypass }: { onBypass: () => void }) {
           </h2>
 
           {device === 'ios' ? (
-            <p className="text-[10px] font-black text-rose-500 uppercase tracking-widest mb-6">
+            <p className="text-[11px] font-bold text-rose-500 mb-6">
               {localLang === 'sq' ? 'Duhet të jeni në Safari' : 'Must be in Safari Browser'}
             </p>
           ) : (
-            <p className="text-[10px] font-black text-amber-500 uppercase tracking-widest mb-6">
+            <p className="text-[11px] font-bold text-amber-500 mb-6">
               {localLang === 'sq' ? 'Duhet të jeni në Chrome' : 'Must be in Chrome Browser'}
             </p>
           )}
@@ -166,7 +166,7 @@ export default function InstallPrompt({ onBypass }: { onBypass: () => void }) {
 
           <button
             onClick={() => setDevice('none')}
-            className="w-full py-4 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-2xl font-black uppercase tracking-widest text-[11px] active:scale-[0.98] transition-all border border-slate-200"
+            className="w-full py-4 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-2xl font-bold text-[12px] active:scale-[0.98] transition-all border border-slate-200"
           >
             {localLang === 'sq' ? 'Kthehu Prapa' : 'Back'}
           </button>
@@ -175,7 +175,7 @@ export default function InstallPrompt({ onBypass }: { onBypass: () => void }) {
 
       <button
         onClick={handleBypass}
-        className="mt-8 text-[11px] font-black text-slate-400 underline underline-offset-4 hover:text-slate-700 transition-colors uppercase tracking-widest"
+        className="mt-8 text-[12px] font-bold text-slate-400 underline underline-offset-4 hover:text-slate-700 transition-colors"
       >
         {localLang === 'sq'
           ? 'Vazhdo në shfletues'

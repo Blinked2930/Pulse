@@ -74,7 +74,7 @@ const CATEGORY_COLORS: Record<Category, { bar: string; text: string; dot: string
 };
 
 const SectionTitle: React.FC<{ icon: React.ReactNode; children: React.ReactNode }> = ({ icon, children }) => (
-    <div className="flex items-center gap-1.5 px-1 mb-2 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+    <div className="flex items-center gap-2 px-1 mb-2 text-[15px] font-bold text-slate-900">
         {icon}
         <h2>{children}</h2>
     </div>
@@ -88,8 +88,8 @@ const Card: React.FC<{
     <div
         onClick={onClick}
         className={cn(
-            'p-4 rounded-2xl bg-white border border-slate-200 shadow-xs',
-            onClick && 'cursor-pointer hover:border-emerald-300 transition-colors',
+            'p-4 rounded-3xl bg-white',
+            onClick && 'cursor-pointer hover:bg-slate-50 transition-colors',
             className
         )}
     >
@@ -104,7 +104,7 @@ const ChipRow: React.FC<{
     onSelect: (value: string) => void;
 }> = ({ label, options, selected, onSelect }) => (
     <div>
-        <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">{label}</p>
+        <p className="text-[11px] font-semibold text-slate-500 mb-1.5">{label}</p>
         <div className="flex flex-wrap gap-1.5">
             {[{ value: 'all', label: 'All' }, ...options].map((opt) => {
                 const isSelected = opt.value === selected;
@@ -114,7 +114,7 @@ const ChipRow: React.FC<{
                         type="button"
                         onClick={() => onSelect(opt.value)}
                         className={cn(
-                            'px-2.5 py-1 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer',
+                            'px-2.5 py-1 rounded-xl border text-[12px] font-semibold transition-colors cursor-pointer',
                             isSelected
                                 ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
                                 : 'bg-white border-slate-200 text-slate-500 hover:text-slate-800'
@@ -130,7 +130,7 @@ const ChipRow: React.FC<{
 
 const Metric: React.FC<{ label: string; value: string }> = ({ label, value }) => (
     <div>
-        <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{label}</p>
+        <p className="text-[11px] font-semibold text-slate-500">{label}</p>
         <p className="mt-0.5 text-base font-mono font-bold text-slate-900 tracking-tight">{value}</p>
     </div>
 );
@@ -183,13 +183,13 @@ const CategoryBreakdown: React.FC<{
     return (
         <Card className="space-y-3 font-sans">
             {hasShared && (
-                <div className="flex items-center gap-1.5 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-2 py-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-2 py-1">
                     <Users className="w-3 h-3 shrink-0" />
                     <span>Includes your share of shared-group spending</span>
                 </div>
             )}
             <div className="flex items-baseline justify-between">
-                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Total</span>
+                <span className="text-[11px] font-semibold text-slate-500">Total</span>
                 <span className="text-base font-mono font-bold text-slate-900">{format(grandTotal)}</span>
             </div>
 
@@ -207,11 +207,11 @@ const CategoryBreakdown: React.FC<{
                             <div className="flex items-center gap-2 min-w-0">
                                 <span className={cn('w-2 h-2 rounded-full shrink-0', color.dot)} />
                                 <span className={cn('font-semibold truncate', color.text)}>{c.category}</span>
-                                <span className="text-[10px] text-slate-400 font-mono">{c.count}×</span>
+                                <span className="text-[11px] text-slate-400 font-mono">{c.count}×</span>
                             </div>
                             <div className="flex items-center gap-2.5 font-mono shrink-0">
-                                <span className="text-[10px] text-slate-400">{c.percent.toFixed(0)}%</span>
-                                <span className="font-bold text-slate-900 text-[11px]">{format(c.total)}</span>
+                                <span className="text-[11px] text-slate-400">{c.percent.toFixed(0)}%</span>
+                                <span className="font-bold text-slate-900 text-[12px]">{format(c.total)}</span>
                             </div>
                         </div>
                     );
@@ -249,9 +249,9 @@ const SpendPaceCard: React.FC<{
             <div className="flex items-start justify-between">
                 <div>
                     <div className="flex items-center gap-1.5">
-                        <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Pace</p>
+                        <p className="text-[11px] font-semibold text-slate-500">Pace</p>
                         {timeScope !== 'cycle' && (
-                            <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500 font-medium">
+                            <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500 font-medium">
                                 Current cycle
                             </span>
                         )}
@@ -263,12 +263,12 @@ const SpendPaceCard: React.FC<{
                         {isOverPace ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
                         {pace.toFixed(0)}%
                     </p>
-                    <p className="text-[11px] text-slate-500 mt-1">
+                    <p className="text-[12px] text-slate-500 mt-1">
                         {isOverPace ? 'ahead of' : 'behind'} pace by {format(Math.abs(effectiveConsumed - projectedByNow))}
                     </p>
                 </div>
                 <div className="text-right">
-                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Day</p>
+                    <p className="text-[11px] font-semibold text-slate-500">Day</p>
                     <p className="text-sm font-mono font-bold text-slate-900">{daysElapsed} of {daysTotal}</p>
                 </div>
             </div>
@@ -281,7 +281,7 @@ const SpendPaceCard: React.FC<{
                         style={{ width: `${barWidth}%` }}
                     />
                 </div>
-                <div className="flex justify-between text-[10px] font-mono text-slate-400">
+                <div className="flex justify-between text-[11px] font-mono text-slate-400">
                     <span>{format(effectiveConsumed)} spent</span>
                     <span>{format(projectedByNow)} expected</span>
                 </div>
@@ -320,7 +320,7 @@ const PaymentBehaviorCard: React.FC<{
     return (
         <Card className="space-y-3 font-sans">
             <div className="flex items-baseline justify-between">
-                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Cash vs Card</span>
+                <span className="text-[11px] font-semibold text-slate-500">Cash vs Card</span>
                 <span className="text-base font-mono font-bold text-slate-900">{format(paidWith.cash + paidWith.card)}</span>
             </div>
 
@@ -331,20 +331,20 @@ const PaymentBehaviorCard: React.FC<{
 
             <div className="grid grid-cols-2 gap-3">
                 <div className="p-2 rounded-xl bg-teal-50/50 border border-teal-100">
-                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-teal-700 uppercase tracking-wider">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-teal-700">
                         <Banknote className="w-3 h-3" />
                         Cash
                     </div>
                     <p className="text-sm font-mono font-bold text-teal-800 mt-0.5">{format(paidWith.cash)}</p>
-                    <p className="text-[10px] text-teal-600 font-mono">{paidWith.cashPct.toFixed(0)}%</p>
+                    <p className="text-[11px] text-teal-600 font-mono">{paidWith.cashPct.toFixed(0)}%</p>
                 </div>
                 <div className="p-2 rounded-xl bg-rose-50/50 border border-rose-100">
-                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-rose-700 uppercase tracking-wider">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-rose-700">
                         <CreditCard className="w-3 h-3" />
                         Card
                     </div>
                     <p className="text-sm font-mono font-bold text-rose-800 mt-0.5">{format(paidWith.card)}</p>
-                    <p className="text-[10px] text-rose-600 font-mono">{paidWith.cardPct.toFixed(0)}%</p>
+                    <p className="text-[11px] text-rose-600 font-mono">{paidWith.cardPct.toFixed(0)}%</p>
                 </div>
             </div>
         </Card>
@@ -365,7 +365,7 @@ const CashFlowCard: React.FC<{
     return (
         <Card className="space-y-3 font-sans">
             <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+                <span className="text-[11px] font-semibold text-slate-500">
                     Cash Flow (Loans & Repayments)
                 </span>
                 <span className={cn('text-base font-mono font-bold', netALL >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
@@ -375,20 +375,20 @@ const CashFlowCard: React.FC<{
 
             <div className="grid grid-cols-2 gap-3">
                 <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100">
-                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-emerald-700 uppercase tracking-wider mb-1">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 mb-1">
                         <ArrowRightLeft className="w-3 h-3" />
                         In
                     </div>
                     <p className="text-sm font-mono font-bold text-emerald-800">{format(inALL)}</p>
-                    <p className="text-[10px] text-emerald-600">Repayments received</p>
+                    <p className="text-[11px] text-emerald-600">Repayments received</p>
                 </div>
                 <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-100">
-                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-rose-700 uppercase tracking-wider mb-1">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-rose-700 mb-1">
                         <ArrowRightLeft className="w-3 h-3" />
                         Out
                     </div>
                     <p className="text-sm font-mono font-bold text-rose-800">{format(outALL)}</p>
-                    <p className="text-[10px] text-rose-600">Loans & shared advances</p>
+                    <p className="text-[11px] text-rose-600">Loans & shared advances</p>
                 </div>
             </div>
         </Card>
@@ -426,12 +426,12 @@ const CycleHistorySection: React.FC = () => {
                                 <p className="text-sm font-bold text-slate-900">
                                     {new Date(cycle.startDate).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}
                                 </p>
-                                <p className="text-[10px] text-slate-500 mt-0.5">
+                                <p className="text-[11px] text-slate-500 mt-0.5">
                                     {new Date(cycle.startDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – {new Date(cycle.targetEndDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                                 </p>
                             </div>
                             <div className="text-right">
-                                <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Stipend</p>
+                                <p className="text-[11px] font-semibold text-slate-500">Stipend</p>
                                 <p className="text-sm font-mono font-bold text-slate-900">{format(cycle.stipendAmountALL)}</p>
                             </div>
                         </div>
@@ -440,10 +440,10 @@ const CycleHistorySection: React.FC = () => {
                             <div className="flex items-center gap-2 bg-emerald-50 rounded-xl p-2.5 border border-emerald-100">
                                 <PiggyBank className="w-4 h-4 text-emerald-600 shrink-0" />
                                 <div className="flex-1 min-w-0">
-                                    <p className="text-[11px] font-bold text-emerald-800">
+                                    <p className="text-[12px] font-bold text-emerald-800">
                                         Saved {format(surplus)}
                                     </p>
-                                    <div className="flex items-center gap-3 mt-1 text-[10px] text-emerald-700 font-mono">
+                                    <div className="flex items-center gap-3 mt-1 text-[11px] text-emerald-700 font-mono">
                                         <span>Buffer: {format(cycle.bufferPoolALL)}</span>
                                         <span>Travel Stash: {format(cycle.travelStashALL)}</span>
                                     </div>
@@ -789,7 +789,7 @@ export const InsightsView: React.FC = () => {
                                 type="button"
                                 onClick={() => setTimeScope(s.id)}
                                 className={cn(
-                                    'flex-1 py-2 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer',
+                                    'flex-1 py-2 rounded-xl text-[12px] font-semibold transition-colors cursor-pointer',
                                     active
                                         ? 'bg-white text-emerald-700 shadow-xs'
                                         : 'text-slate-500 hover:text-slate-700'
@@ -812,19 +812,19 @@ export const InsightsView: React.FC = () => {
                 >
                     <div className="grid grid-cols-3 gap-2 pb-3 border-b border-slate-100">
                         <div>
-                            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">I Owe</span>
+                            <span className="text-[11px] font-semibold text-slate-500">I Owe</span>
                             <p className="text-sm font-mono font-bold text-rose-600 mt-0.5">
                                 {format(debtOverview.iOwe)}
                             </p>
                         </div>
                         <div>
-                            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Owed to Me</span>
+                            <span className="text-[11px] font-semibold text-slate-500">Owed to Me</span>
                             <p className="text-sm font-mono font-bold text-emerald-600 mt-0.5">
                                 {format(debtOverview.owedToMe)}
                             </p>
                         </div>
                         <div>
-                            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Net Position</span>
+                            <span className="text-[11px] font-semibold text-slate-500">Net Position</span>
                             <p className={cn('text-sm font-mono font-bold mt-0.5', debtOverview.netPosition >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
                                 {debtOverview.netPosition > 0 ? '+' : ''}{format(debtOverview.netPosition)}
                             </p>
@@ -867,13 +867,13 @@ export const InsightsView: React.FC = () => {
                 </SectionTitle>
                 <Card className="space-y-2">
                     <div className="flex items-baseline justify-between">
-                        <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Budgeted spend</span>
+                        <span className="text-[11px] font-semibold text-slate-500">Budgeted spend</span>
                         <span className="text-lg font-mono font-bold text-slate-900">
                             {format(spendBudget + scopedSharedStats.totalConsumptionALL)}
                         </span>
                     </div>
                     {scopedSharedStats.totalConsumptionALL > 0 && (
-                        <div className="space-y-1 text-[10px] text-slate-500">
+                        <div className="space-y-1 text-[11px] text-slate-500">
                             <div className="flex items-center justify-between">
                                 <span>Local personal</span>
                                 <span className="font-mono">{format(spendBudget)}</span>
@@ -887,7 +887,7 @@ export const InsightsView: React.FC = () => {
                             </div>
                         </div>
                     )}
-                    <p className="text-[10px] text-slate-500 leading-relaxed">
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
                         {timeScope === 'cycle'
                             ? 'Regular consumption this cycle (matches the "spent" number on the Budget tab, including your share of group expenses). Excludes rent, loans, and reconciliation corrections.'
                             : timeScope === '30d'
@@ -895,15 +895,15 @@ export const InsightsView: React.FC = () => {
                                 : 'Regular consumption across all logged time, including your share of group expenses. Excludes rent, loans, and reconciliation corrections.'}
                     </p>
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                        <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Total outflow</span>
+                        <span className="text-[11px] font-semibold text-slate-500">Total outflow</span>
                         <span className="text-sm font-mono font-bold text-slate-700">{format(outflow + sharedOutflowForRange)}</span>
                     </div>
-                    <div className="flex items-center justify-between text-[10px] text-slate-500">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
                         <span>Local</span>
                         <span className="font-mono">{format(outflow)}</span>
                     </div>
                     {sharedOutflowForRange !== 0 && (
-                        <div className="flex items-center justify-between text-[10px] text-slate-500">
+                        <div className="flex items-center justify-between text-[11px] text-slate-500">
                             <span className="inline-flex items-center gap-1">
                                 <Users className="w-3 h-3 text-slate-400" />
                                 Via shared groups
@@ -911,7 +911,7 @@ export const InsightsView: React.FC = () => {
                             <span className="font-mono">{format(sharedOutflowForRange)}</span>
                         </div>
                     )}
-                    <p className="text-[10px] text-slate-400">
+                    <p className="text-[11px] text-slate-400">
                         Every penny that left your wallet, including rent, shared-group spending, and settlements. Excludes loans and reconciliation.
                     </p>
                 </Card>
@@ -982,7 +982,7 @@ export const InsightsView: React.FC = () => {
                         <button
                             type="button"
                             onClick={() => setFilters(DEFAULT_FILTERS)}
-                            className="text-[11px] text-emerald-600 hover:underline cursor-pointer"
+                            className="text-[12px] text-emerald-600 hover:underline cursor-pointer"
                         >
                             Clear filters
                         </button>
@@ -1002,7 +1002,7 @@ export const InsightsView: React.FC = () => {
                         )}
                     </div>
                 </Card>
-                <p className="text-[10px] text-slate-400 px-1 mt-2">
+                <p className="text-[11px] text-slate-400 px-1 mt-2">
                     Totals use each expense's value converted to your current currency, including your share of shared-group expenses.
                 </p>
             </section>

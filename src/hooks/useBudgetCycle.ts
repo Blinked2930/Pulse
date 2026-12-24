@@ -8,7 +8,7 @@ import { getCurrentBudgetCycle } from '../db';
 import { useExpenses } from './useExpenses';
 import { useTransfers } from './useTransfers';
 import { useDebts } from './useDebts';
-import { computeBudgetStats, parseLocalDate, snapshotFromGroups } from '../utils/budget';
+import { computeBudgetStats, computeDailySpend, parseLocalDate, snapshotFromGroups } from '../utils/budget';
 import { buildCycleRollup, type BridgeGroupDetails } from '../utils/divvyBridge';
 
 export function useBudgetCycle() {
@@ -102,5 +102,10 @@ export function useBudgetCycle() {
         [cycle, expenses, transfers, openDebts, divvySnapshot, now]
     );
 
-    return { cycle, stats, divvyRollup, baseCurrency, isLoading: cycleResult === undefined };
+    const dailySpend = useMemo(
+        () => (cycle ? computeDailySpend(cycle, expenses, divvyRollup?.virtualExpenses, now) : []),
+        [cycle, expenses, divvyRollup, now]
+    );
+
+    return { cycle, stats, dailySpend, divvyRollup, baseCurrency, isLoading: cycleResult === undefined };
 }

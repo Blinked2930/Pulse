@@ -169,14 +169,14 @@ const NewDebtForm: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
   return (
     <div className="p-3.5 rounded-2xl bg-indigo-50/50 border border-indigo-100 space-y-3 font-sans">
       <div className="flex items-center justify-between">
-        <h4 className="text-[11px] font-bold text-indigo-900 uppercase tracking-wider flex items-center gap-1.5">
+        <h4 className="text-[12px] font-bold text-indigo-900 flex items-center gap-1.5">
           <Plus className="w-3.5 h-3.5 text-indigo-600" />
           Add Entry
         </h4>
       </div>
 
       <div>
-        <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
+        <p className="text-[11px] font-semibold text-slate-400 mb-1">
           Who paid / lent?
         </p>
         <div className="grid grid-cols-2 gap-1.5">
@@ -237,7 +237,7 @@ const NewDebtForm: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
       </div>
 
       <div>
-        <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
+        <p className="text-[11px] font-semibold text-slate-400 mb-1">
           Payment Method
         </p>
         <div className="inline-flex w-full p-0.5 rounded-xl bg-white border border-slate-200">
@@ -300,25 +300,25 @@ const SettlementExpenseRow: React.FC<{
       <div className="min-w-0">
         <div className="flex items-center gap-1.5 flex-wrap">
           {isOffset && (
-            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200/60 flex items-center gap-1">
+            <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200/60 flex items-center gap-1">
               <ArrowRightLeft className="w-2.5 h-2.5 text-amber-600" />
               Offset
             </span>
           )}
           {isForgive && (
-            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200/60 flex items-center gap-1">
+            <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200/60 flex items-center gap-1">
               <Gift className="w-2.5 h-2.5 text-purple-600" />
               Forgiveness
             </span>
           )}
           {isCash && expense.amount < 0 && (
-            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/60 flex items-center gap-1">
+            <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/60 flex items-center gap-1">
               <ArrowDownLeft className="w-2.5 h-2.5 text-emerald-600" />
               Received
             </span>
           )}
           {isCash && expense.amount > 0 && (
-            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200/60 flex items-center gap-1">
+            <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200/60 flex items-center gap-1">
               <ArrowUpRight className="w-2.5 h-2.5 text-rose-600" />
               Paid
             </span>
@@ -327,7 +327,7 @@ const SettlementExpenseRow: React.FC<{
         <p className="text-xs text-slate-700 font-medium mt-1 truncate">
           {expense.itemName || 'Settlement Entry'}
         </p>
-        <p className="text-[10px] text-slate-400 mt-0.5">
+        <p className="text-[11px] text-slate-400 mt-0.5">
           {formatDebtDate(expense.timestamp)}
           {expense.paidWith && ` · ${expense.paidWith}`}
         </p>
@@ -351,7 +351,7 @@ const SettlementExpenseRow: React.FC<{
               ? format(Math.abs(expense.amountInALL || expense.amount))
               : `${expense.amount < 0 ? '+' : '−'}${format(Math.abs(expense.amountInALL || expense.amount))}`}
           </p>
-          <p className="text-[9px] text-slate-400">counter-entry</p>
+          <p className="text-[11px] text-slate-400">counter-entry</p>
         </div>
 
         <button
@@ -420,14 +420,14 @@ const LedgerItemRow: React.FC<{
           <button
             type="button"
             onClick={() => setIsEditing(false)}
-            className="px-2 py-0.5 rounded-md border border-slate-200 bg-white text-slate-600 text-[11px]"
+            className="px-2 py-0.5 rounded-md border border-slate-200 bg-white text-slate-600 text-[12px]"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={handleSave}
-            className="px-2 py-0.5 rounded-md bg-indigo-600 text-white font-semibold text-[11px]"
+            className="px-2 py-0.5 rounded-md bg-indigo-600 text-white font-semibold text-[12px]"
           >
             Save
           </button>
@@ -447,7 +447,7 @@ const LedgerItemRow: React.FC<{
         <div className="flex items-center gap-1.5 flex-wrap">
           <span
             className={cn(
-              'text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md flex items-center gap-1',
+              'text-[11px] font-bold px-1.5 py-0.5 rounded-md flex items-center gap-1',
               owedToMe
                 ? isResolved
                   ? 'bg-slate-100 text-slate-500'
@@ -461,13 +461,13 @@ const LedgerItemRow: React.FC<{
             {owedToMe ? 'Owed to you' : 'You owed'}
           </span>
           {isResolved && (
-            <span className="text-[9px] font-medium text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded-md">
+            <span className="text-[11px] font-medium text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded-md">
               Balanced
             </span>
           )}
         </div>
         {debt.note && <p className="text-xs text-slate-700 font-medium mt-1 truncate">{debt.note}</p>}
-        <p className="text-[10px] text-slate-400 mt-0.5">
+        <p className="text-[11px] text-slate-400 mt-0.5">
           {formatDebtDate(debt.createdAt)}
           {isResolved && debt.resolvedAt && ` · Settled ${formatDebtDate(debt.resolvedAt)}`}
         </p>
@@ -484,7 +484,7 @@ const LedgerItemRow: React.FC<{
             {format(debt.amountALL)}
           </p>
           {!isResolved && debt.remainingALL !== debt.amountALL && (
-            <p className="text-[9px] font-mono text-slate-400">bal: {format(debt.remainingALL)}</p>
+            <p className="text-[11px] font-mono text-slate-400">bal: {format(debt.remainingALL)}</p>
           )}
         </div>
 
@@ -550,10 +550,10 @@ const SettlementControls: React.FC<SettlementControlsProps> = ({
   return (
     <div className="rounded-2xl bg-white border border-slate-200/80 p-3 space-y-2.5">
       <div className="flex items-center justify-between">
-        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+        <p className="text-[11px] font-bold text-slate-500">
           Settle with {groupName}
         </p>
-        <p className="text-[9px] text-slate-400 italic">tap a method to apply</p>
+        <p className="text-[11px] text-slate-400 italic">tap a method to apply</p>
       </div>
 
       <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-100/70 border border-slate-200/60">
@@ -562,7 +562,7 @@ const SettlementControls: React.FC<SettlementControlsProps> = ({
           onClick={() => onDirectionChange('inflow')}
           disabled={disabled}
           className={cn(
-            'flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50',
+            'flex items-center justify-center gap-1 py-1.5 rounded-lg text-[12px] font-bold transition-all cursor-pointer disabled:opacity-50',
             isInflow
               ? 'bg-white text-emerald-700 shadow-2xs border border-emerald-200/70'
               : 'text-slate-500 hover:text-slate-700'
@@ -576,7 +576,7 @@ const SettlementControls: React.FC<SettlementControlsProps> = ({
           onClick={() => onDirectionChange('outflow')}
           disabled={disabled}
           className={cn(
-            'flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50',
+            'flex items-center justify-center gap-1 py-1.5 rounded-lg text-[12px] font-bold transition-all cursor-pointer disabled:opacity-50',
             !isInflow
               ? 'bg-white text-rose-700 shadow-2xs border border-rose-200/70'
               : 'text-slate-500 hover:text-slate-700'
@@ -596,7 +596,7 @@ const SettlementControls: React.FC<SettlementControlsProps> = ({
           onChange={(e) => onAmountChange(e.target.value)}
           placeholder="0"
           className={cn(
-            'w-32 bg-transparent text-right font-mono font-extrabold text-2xl tabular-nums placeholder:text-slate-300 focus:outline-none transition-colors',
+            'w-32 bg-transparent text-right font-mono font-bold text-2xl tabular-nums placeholder:text-slate-300 focus:outline-none transition-colors',
             amountNum > 0
               ? isInflow
                 ? 'text-emerald-700'
@@ -604,7 +604,7 @@ const SettlementControls: React.FC<SettlementControlsProps> = ({
               : 'text-slate-900'
           )}
         />
-        <span className="text-[11px] font-mono font-bold text-slate-400">ALL</span>
+        <span className="text-[12px] font-mono font-bold text-slate-400">ALL</span>
       </div>
 
       <div className="grid grid-cols-3 gap-1.5">
@@ -612,7 +612,7 @@ const SettlementControls: React.FC<SettlementControlsProps> = ({
           type="button"
           onClick={() => onMethod('Cash')}
           disabled={!canAct}
-          className="py-2 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-[0.97] border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer flex flex-col items-center gap-0.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
+          className="py-2 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-[0.97] border border-slate-200 text-slate-700 text-[12px] font-bold cursor-pointer flex flex-col items-center gap-0.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
         >
           <Banknote className="w-4 h-4 text-teal-600" />
           Cash
@@ -621,7 +621,7 @@ const SettlementControls: React.FC<SettlementControlsProps> = ({
           type="button"
           onClick={() => onMethod('Card')}
           disabled={!canAct}
-          className="py-2 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-[0.97] border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer flex flex-col items-center gap-0.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
+          className="py-2 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-[0.97] border border-slate-200 text-slate-700 text-[12px] font-bold cursor-pointer flex flex-col items-center gap-0.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
         >
           <Wallet className="w-4 h-4 text-indigo-600" />
           Bank
@@ -630,7 +630,7 @@ const SettlementControls: React.FC<SettlementControlsProps> = ({
           type="button"
           onClick={() => onMethod('offset')}
           disabled={!canAct}
-          className="py-2 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-[0.97] border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer flex flex-col items-center gap-0.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
+          className="py-2 rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-[0.97] border border-slate-200 text-slate-700 text-[12px] font-bold cursor-pointer flex flex-col items-center gap-0.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
         >
           <ArrowRightLeft className="w-4 h-4 text-amber-600" />
           Offset
@@ -642,7 +642,7 @@ const SettlementControls: React.FC<SettlementControlsProps> = ({
           type="button"
           onClick={onForgive}
           disabled={!canForgive || !canAct}
-          className="text-[10px] font-semibold text-amber-700/80 hover:text-amber-800 cursor-pointer flex items-center gap-1 px-1 py-0.5 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          className="text-[11px] font-semibold text-amber-700/80 hover:text-amber-800 cursor-pointer flex items-center gap-1 px-1 py-0.5 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           title="Forgive the entered amount"
         >
           <Gift className="w-3 h-3" />
@@ -955,7 +955,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
             </div>
             <div>
               <h2 className="text-sm font-bold text-slate-900">Debts & Running Ledgers</h2>
-              <p className="text-[10px] text-slate-400">Continuous balance tracking by person</p>
+              <p className="text-[11px] text-slate-400">Continuous balance tracking by person</p>
             </div>
           </div>
           <button
@@ -970,17 +970,17 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
         <div className="px-4.5 pt-3 shrink-0">
           <div className="p-3.5 rounded-2xl bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 border border-slate-200/80 shadow-2xs flex items-center justify-between">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Net Position</p>
+              <p className="text-[11px] font-bold text-slate-400">Net Position</p>
               <p
                 className={cn(
-                  'text-xl font-mono font-extrabold mt-0.5',
+                  'text-xl font-mono font-bold mt-0.5',
                   netBalance > 0 ? 'text-emerald-600' : netBalance < 0 ? 'text-rose-600' : 'text-slate-700'
                 )}
               >
                 {netBalance > 0 ? '+' : ''}
                 {format(netBalance)}
               </p>
-              <p className="text-[10px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-slate-500 mt-0.5">
                 {netBalance > 0 ? 'Net Receivable (Owed to you)' : netBalance < 0 ? 'Net Payable (You owe)' : 'Balanced overall'}
               </p>
             </div>
@@ -1034,7 +1034,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
             <div className="text-center py-10 px-4 rounded-2xl bg-slate-50/50 border border-slate-200/80 border-dashed space-y-1.5">
               <Sparkles className="w-6 h-6 text-indigo-400 mx-auto" />
               <p className="text-xs font-bold text-slate-700">All even!</p>
-              <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
+              <p className="text-[12px] text-slate-400 max-w-xs mx-auto">
                 No active balances. Tap "New Entry" above to add a transaction.
               </p>
             </div>
@@ -1134,7 +1134,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                         </div>
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-slate-900 truncate">{g.name}</p>
-                          <p className="text-[10px] text-slate-400">
+                          <p className="text-[11px] text-slate-400">
                             {entryText} · {isExpanded ? 'Hide details' : 'Expand details'}
                           </p>
                         </div>
@@ -1150,7 +1150,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                           >
                             {net === 0 ? 'Balanced' : `${net > 0 ? '+' : '−'}${format(Math.abs(net))}`}
                           </p>
-                          <p className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                          <p className="text-[11px] font-semibold text-slate-400">
                             {net > 0 ? 'owes you' : net < 0 ? 'you owe' : 'settled'}
                           </p>
                         </div>
@@ -1184,7 +1184,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                         )}
 
                         <div className="space-y-1.5">
-                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-0.5">
+                          <p className="text-[11px] font-bold text-slate-400 pt-0.5">
                             Transaction Feed
                           </p>
                           {feedItems.map((item) => {
@@ -1215,7 +1215,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
 
               {Array.isArray(convexGroups) && convexGroups.length > 0 && (
                 <div className={cn('space-y-2', groups.length > 0 && 'pt-2 border-t border-slate-200/80')}>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  <p className="text-[11px] font-bold text-slate-400">
                     Shared Trip & Group Balances (Divvy)
                   </p>
                   {convexGroups.map((cg: any) => {
@@ -1274,7 +1274,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                             </div>
                             <div className="min-w-0">
                               <h4 className="font-bold text-slate-900 text-xs truncate">{cg.name}</h4>
-                              <p className="text-[10px] text-slate-400 font-mono">
+                              <p className="text-[11px] text-slate-400 font-mono">
                                 {cg.memberCount ?? details?.members.length ?? 0} members · {grpCurrency}
                                 {recentGroupFeed.length > 0 && ` · ${recentGroupFeed.length} recent`}
                                 {' · '}
@@ -1300,7 +1300,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                                   : `${netGroup > 0 ? '+' : '−'}${formatCurrency(Math.abs(netGroup), grpCurrency)}`}
                               </p>
                               {grpCurrency !== 'ALL' && netALL !== 0 && (
-                                <p className="text-[9px] font-mono text-slate-400">
+                                <p className="text-[11px] font-mono text-slate-400">
                                   ≈ {format(Math.abs(netALL))}
                                 </p>
                               )}
@@ -1316,11 +1316,11 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
 
                         {isGroupExpanded && (
                           <div className="px-3 pb-3 pt-1.5 space-y-1.5 border-t border-slate-100 bg-slate-50/40">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-0.5">
+                            <p className="text-[11px] font-bold text-slate-400 pt-0.5">
                               Recent Group Transactions
                             </p>
                             {recentGroupFeed.length === 0 ? (
-                              <p className="text-[11px] text-slate-400 italic py-2">
+                              <p className="text-[12px] text-slate-400 italic py-2">
                                 {details ? 'No transactions in this group yet.' : 'Loading group transactions…'}
                               </p>
                             ) : (
@@ -1342,7 +1342,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                                       >
                                         <div className="min-w-0">
                                           <div className="flex items-center gap-1.5">
-                                            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/60 flex items-center gap-1">
+                                            <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/60 flex items-center gap-1">
                                               <ArrowRightLeft className="w-2.5 h-2.5" />
                                               Settlement
                                             </span>
@@ -1350,7 +1350,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                                           <p className="text-xs text-slate-700 font-medium mt-1 truncate">
                                             {fromName} paid {toName}
                                           </p>
-                                          <p className="text-[10px] text-slate-400 mt-0.5">
+                                          <p className="text-[11px] text-slate-400 mt-0.5">
                                             {formatDebtDate(new Date(set.timestamp).toISOString())}
                                             {set.paidWith && ` · ${set.paidWith}`}
                                           </p>
@@ -1365,7 +1365,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                                             {formatCurrency(nativeAmt, setCur)}
                                           </p>
                                           {setCur !== 'ALL' && (
-                                            <p className="text-[9px] font-mono text-slate-400">
+                                            <p className="text-[11px] font-mono text-slate-400">
                                               ≈ {format(set.amountALL)}
                                             </p>
                                           )}
@@ -1405,7 +1405,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                                         <div className="flex items-center gap-1.5 flex-wrap">
                                           <span
                                             className={cn(
-                                              'text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md flex items-center gap-1',
+                                              'text-[11px] font-bold px-1.5 py-0.5 rounded-md flex items-center gap-1',
                                               netEffectALL > 0.5
                                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
                                                 : netEffectALL < -0.5
@@ -1428,7 +1428,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                                             )}
                                           </span>
                                           {exp.category && (
-                                            <span className="text-[9px] text-slate-400 font-semibold">
+                                            <span className="text-[11px] text-slate-400 font-semibold">
                                               {exp.category}
                                             </span>
                                           )}
@@ -1436,7 +1436,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                                         <p className="text-xs text-slate-800 font-semibold mt-1 truncate">
                                           {exp.title}
                                         </p>
-                                        <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+                                        <p className="text-[11px] text-slate-400 mt-0.5 truncate">
                                           Paid by {payerSummary} · {formatDebtDate(new Date(exp.timestamp).toISOString())}
                                         </p>
                                       </div>
@@ -1448,7 +1448,7 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
                                         {Math.abs(netEffectALL) > 0.5 && (
                                           <p
                                             className={cn(
-                                              'text-[9px] font-mono font-bold',
+                                              'text-[11px] font-mono font-bold',
                                               netEffectALL > 0 ? 'text-emerald-600' : 'text-rose-600'
                                             )}
                                           >

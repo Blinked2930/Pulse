@@ -124,7 +124,7 @@ export const StatsDebugger: React.FC = () => {
                 ))}
             </div>
 
-            <p className="text-[10px] text-slate-500">
+            <p className="text-[11px] text-slate-500">
                 If manualSpent ≠ stats.spent, computeBudgetStats has a bug. If they match but don't match your expectation, it's a data problem (duplicate entries, wrong category, etc).
             </p>
         </div>
