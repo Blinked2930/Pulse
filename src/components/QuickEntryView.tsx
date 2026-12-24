@@ -446,6 +446,12 @@ export const QuickEntryView: React.FC = () => {
     [expenses, category, itemName]
   );
 
+  const bucketBalances: Record<FundingBucket, number> = {
+    travel: stats?.travelStashBalance ?? 0,
+    savings: stats?.savingsBalance ?? 0,
+    investments: stats?.investmentsBalance ?? 0,
+    sharing: stats?.sharingBalance ?? 0,
+  };
   const isOtherActive = Boolean(fundingBucket) || isStashCategory(category);
 
   const handleModeChange = (next: EntryMode) => {
@@ -1007,19 +1013,19 @@ export const QuickEntryView: React.FC = () => {
           <div className="flex items-center gap-2">
             <div className={cn('w-2 h-2 rounded-full', isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500')} />
             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-              Today's Allowance
+              Left today
             </span>
           </div>
           <div className="flex items-baseline gap-1 mt-0.5">
             <span
               className={cn(
                 'text-base font-mono font-extrabold tracking-tight',
-                stats && stats.spentToday > stats.dailyAllowance ? 'text-rose-600' : 'text-emerald-600'
+                stats && stats.leftToday < 0 ? 'text-rose-600' : 'text-emerald-600'
               )}
             >
-              {stats ? format(stats.spentToday) : '—'}
+              {stats ? format(stats.leftToday) : '—'}
             </span>
-            <span className="text-[10px] text-slate-400">/ {stats ? format(stats.dailyAllowance) : '—'}</span>
+            <span className="text-[10px] text-slate-500">of {stats ? format(stats.dailyAllowance) : '—'}</span>
           </div>
         </div>
 
@@ -1086,6 +1092,7 @@ export const QuickEntryView: React.FC = () => {
                 ref={inputRef}
                 type="text"
                 inputMode="decimal"
+                data-draft
                 value={amountStr}
                 onChange={(e) => setAmountStr(e.target.value)}
                 placeholder="0"
@@ -1129,6 +1136,7 @@ export const QuickEntryView: React.FC = () => {
               )}
             </div>
 
+            {amountStr.trim() !== '' && (
             <div className="flex items-center justify-center gap-1.5 mt-2 flex-wrap">
               {[
                 { label: '+', op: '+' },
@@ -1160,6 +1168,7 @@ export const QuickEntryView: React.FC = () => {
                 </button>
               )}
             </div>
+            )}
           </div>
         </div>
 
@@ -1298,41 +1307,46 @@ export const QuickEntryView: React.FC = () => {
                   )}
                 >
                   <Handshake className="w-3.5 h-3.5" />
-                  Someone Else
+                  Friend
                 </button>
               </div>
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center gap-1.5 px-1">
+              <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1">
+                Take it from
+              </span>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-100 border border-slate-200">
                 <button
                   type="button"
+                  aria-pressed={!isOtherActive}
                   onClick={handleSelectDailyBudget}
                   className={cn(
-                    'px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer transition-colors',
+                    'py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors',
                     !isOtherActive
-                      ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
-                      : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800'
+                      ? 'bg-white text-emerald-700 shadow-xs font-bold'
+                      : 'text-slate-500 hover:text-slate-700'
                   )}
                 >
                   Daily Budget
                 </button>
                 <button
                   type="button"
+                  aria-pressed={isOtherActive}
                   onClick={handleSelectOtherStash}
                   className={cn(
-                    'px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer transition-colors',
+                    'py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors',
                     isOtherActive
-                      ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800'
+                      ? 'bg-white text-emerald-700 shadow-xs font-bold'
+                      : 'text-slate-500 hover:text-slate-700'
                   )}
                 >
-                  Other
+                  A bucket
                 </button>
               </div>
 
               {isOtherActive && (
-                <div className="grid grid-cols-4 gap-1.5 animate-in fade-in">
+                <div className="grid grid-cols-2 gap-1.5 animate-in fade-in">
                   {STASH_CATEGORIES.map((cat) => {
                     const bucket = categoryToFundingBucket(cat);
                     const selected = (fundingBucket ?? categoryToFundingBucket(category)) === bucket;
@@ -1343,13 +1357,23 @@ export const QuickEntryView: React.FC = () => {
                         aria-pressed={selected}
                         onClick={() => handleSelectStash(cat)}
                         className={cn(
-                          'flex items-center justify-center gap-1 py-1.5 px-1 rounded-xl border text-[10px] font-semibold transition-colors cursor-pointer min-w-0',
+                          'flex items-center justify-between gap-2 py-2 px-2.5 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer min-w-0',
                           selected
                             ? 'bg-emerald-50 border-emerald-500 text-emerald-800 font-bold'
                             : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                         )}
                       >
                         <span className="truncate">{cat}</span>
+                        {bucket && stats && (
+                          <span
+                            className={cn(
+                              'font-mono shrink-0',
+                              selected && normalizedALL > bucketBalances[bucket] ? 'text-rose-600' : 'opacity-75'
+                            )}
+                          >
+                            {format(bucketBalances[bucket])}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -1913,7 +1937,7 @@ export const QuickEntryView: React.FC = () => {
           </div>
         )}
 
-        <div className="space-y-2.5 pt-1">
+        <div className={cn('pt-1', isValid && 'sticky bottom-2 z-10')}>
           <button
             type="submit"
             disabled={!isValid || isSaving}
@@ -1924,9 +1948,9 @@ export const QuickEntryView: React.FC = () => {
                 : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed shadow-none'
             )}
           >
-            <Zap className="w-5 h-5 fill-current" />
-            <span>{saveLabel}</span>
-            <ArrowRight className="w-4 h-4 ml-1" />
+            <Zap className="w-5 h-5 shrink-0 fill-current max-[359px]:hidden" />
+            <span className="whitespace-nowrap">{isValid ? `${saveLabel} · ${formatCurrency(parsedAmount, defaultAppCurrency)}` : saveLabel}</span>
+            <ArrowRight className="w-4 h-4 ml-1 max-[359px]:hidden" />
           </button>
         </div>
 

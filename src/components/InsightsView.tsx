@@ -803,61 +803,23 @@ export const InsightsView: React.FC = () => {
             </div>
 
             <section>
-                <SectionTitle icon={<HandCoins className="w-3.5 h-3.5 text-slate-400" />}>
-                    Debts Overview
-                </SectionTitle>
-                <Card
-                    onClick={() => setIsDebtsPanelOpen(true)}
-                    className="space-y-3"
-                >
-                    <div className="grid grid-cols-3 gap-2 pb-3 border-b border-slate-100">
-                        <div>
-                            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">I Owe</span>
-                            <p className="text-sm font-mono font-bold text-rose-600 mt-0.5">
-                                {format(debtOverview.iOwe)}
-                            </p>
-                        </div>
-                        <div>
-                            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Owed to Me</span>
-                            <p className="text-sm font-mono font-bold text-emerald-600 mt-0.5">
-                                {format(debtOverview.owedToMe)}
-                            </p>
-                        </div>
-                        <div>
-                            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Net Position</span>
-                            <p className={cn('text-sm font-mono font-bold mt-0.5', debtOverview.netPosition >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
-                                {debtOverview.netPosition > 0 ? '+' : ''}{format(debtOverview.netPosition)}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="space-y-1.5 text-xs">
-                        <div className="flex items-center justify-between text-slate-500">
-                            <span>Personal Debts ({debtOverview.peopleCount})</span>
-                            <span className={cn('font-mono font-bold', debtOverview.personalNet >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
-                                {debtOverview.personalNet > 0 ? '+' : ''}{format(debtOverview.personalNet)}
-                            </span>
-                        </div>
-                        <div className="flex items-center justify-between text-slate-500">
-                            <span className="inline-flex items-center gap-1">
-                                <Users className="w-3 h-3 text-slate-400" />
-                                Divvy Groups ({debtOverview.groupCount})
-                            </span>
-                            <span className={cn('font-mono font-bold', debtOverview.sharedNet >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
-                                {debtOverview.sharedNet > 0 ? '+' : ''}{format(debtOverview.sharedNet)}
-                            </span>
-                        </div>
-                    </div>
-                </Card>
-            </section>
-
-            <section>
                 <SectionTitle icon={<TrendingUp className="w-3.5 h-3.5 text-slate-400" />}>
                     Spend Pace
                 </SectionTitle>
                 <SpendPaceCard
                     timeScope={timeScope}
                     sharedConsumedALL={cycleSharedStats.totalConsumptionALL}
+                />
+            </section>
+
+            <section>
+                <SectionTitle icon={<PieChart className="w-3.5 h-3.5 text-slate-400" />}>
+                    Where your money went
+                </SectionTitle>
+                <CategoryBreakdown
+                    expenses={scopedExpenses}
+                    sharedCategoryTotals={scopedSharedStats.categoryTotals}
+                    sharedCategoryCounts={scopedSharedStats.categoryCounts}
                 />
             </section>
 
@@ -940,14 +902,52 @@ export const InsightsView: React.FC = () => {
             </section>
 
             <section>
-                <SectionTitle icon={<PieChart className="w-3.5 h-3.5 text-slate-400" />}>
-                    Where your money went
+                <SectionTitle icon={<HandCoins className="w-3.5 h-3.5 text-slate-400" />}>
+                    Debts Overview
                 </SectionTitle>
-                <CategoryBreakdown
-                    expenses={scopedExpenses}
-                    sharedCategoryTotals={scopedSharedStats.categoryTotals}
-                    sharedCategoryCounts={scopedSharedStats.categoryCounts}
-                />
+                <Card
+                    onClick={() => setIsDebtsPanelOpen(true)}
+                    className="space-y-3"
+                >
+                    <div className="grid grid-cols-3 gap-2 pb-3 border-b border-slate-100">
+                        <div>
+                            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">I Owe</span>
+                            <p className="text-sm font-mono font-bold text-rose-600 mt-0.5">
+                                {format(debtOverview.iOwe)}
+                            </p>
+                        </div>
+                        <div>
+                            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Owed to Me</span>
+                            <p className="text-sm font-mono font-bold text-emerald-600 mt-0.5">
+                                {format(debtOverview.owedToMe)}
+                            </p>
+                        </div>
+                        <div>
+                            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Net Position</span>
+                            <p className={cn('text-sm font-mono font-bold mt-0.5', debtOverview.netPosition >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
+                                {debtOverview.netPosition > 0 ? '+' : ''}{format(debtOverview.netPosition)}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between text-slate-500">
+                            <span>Personal Debts ({debtOverview.peopleCount})</span>
+                            <span className={cn('font-mono font-bold', debtOverview.personalNet >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
+                                {debtOverview.personalNet > 0 ? '+' : ''}{format(debtOverview.personalNet)}
+                            </span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-500">
+                            <span className="inline-flex items-center gap-1">
+                                <Users className="w-3 h-3 text-slate-400" />
+                                Divvy Groups ({debtOverview.groupCount})
+                            </span>
+                            <span className={cn('font-mono font-bold', debtOverview.sharedNet >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
+                                {debtOverview.sharedNet > 0 ? '+' : ''}{format(debtOverview.sharedNet)}
+                            </span>
+                        </div>
+                    </div>
+                </Card>
             </section>
 
             <section>

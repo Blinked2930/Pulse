@@ -76,33 +76,41 @@ const BUCKET_META: Array<{
   key: BucketKey;
   label: string;
   cycleField: 'travelStashALL' | 'savingsALL' | 'investmentsALL' | 'sharingALL';
+  spentField: 'travelSpent' | 'savingsSpent' | 'investmentsSpent' | 'sharingSpent';
   icon: React.ReactNode;
 }> = [
   {
     key: 'travel',
     label: 'Travel / Dream',
     cycleField: 'travelStashALL',
+    spentField: 'travelSpent',
     icon: <PiggyBank className="w-4 h-4 text-rose-600" />,
   },
   {
     key: 'savings',
     label: 'Savings',
     cycleField: 'savingsALL',
+    spentField: 'savingsSpent',
     icon: <Landmark className="w-4 h-4 text-emerald-600" />,
   },
   {
     key: 'investments',
     label: 'Investments',
     cycleField: 'investmentsALL',
+    spentField: 'investmentsSpent',
     icon: <TrendingUp className="w-4 h-4 text-indigo-600" />,
   },
   {
     key: 'sharing',
     label: 'Sharing',
     cycleField: 'sharingALL',
+    spentField: 'sharingSpent',
     icon: <Users className="w-4 h-4 text-amber-600" />,
   },
 ];
+
+const formatRuleDay = (day: string) =>
+  new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 const BucketRulesManager: React.FC<{
   cycle: BudgetCycle;
@@ -162,7 +170,7 @@ const BucketRulesManager: React.FC<{
       <div className="flex items-center justify-between">
         <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1">
           <Clock className="w-3 h-3" />
-          Time-Period Auto-Rules ({rules.length})
+          Auto-assign by date
         </span>
         <button
           type="button"
@@ -173,7 +181,7 @@ const BucketRulesManager: React.FC<{
           className="text-[10px] font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 cursor-pointer"
         >
           <Plus className="w-3 h-3" />
-          {showAdd ? 'Close' : 'Add Window'}
+          {showAdd ? 'Close' : 'Add dates'}
         </button>
       </div>
 
@@ -213,7 +221,7 @@ const BucketRulesManager: React.FC<{
           </div>
 
           <p className="text-[10px] text-slate-400 leading-snug">
-            Starts automatically on the day you first log an entry within this window.
+            New entries in this window use this bucket, from the first day you log something.
           </p>
 
           {formError && <p className="text-[10px] text-rose-600 font-semibold">{formError}</p>}
@@ -243,7 +251,8 @@ const BucketRulesManager: React.FC<{
             <div className="min-w-0">
               <p className="font-bold text-slate-900 truncate">{meta.label}</p>
               <p className="text-[10px] font-mono text-slate-500 truncate">
-                {r.effectiveStartDate ? `${r.effectiveStartDate} (started)` : r.startDate} → {r.endDate}
+                {formatRuleDay(r.effectiveStartDate ?? r.startDate)} to {formatRuleDay(r.endDate)}
+                {r.effectiveStartDate && ', started'}
               </p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -280,7 +289,8 @@ const MoneyBucketsModal: React.FC<{
   onClose: () => void;
   cycle: BudgetCycle;
   bucketBalances: Record<BucketKey, number>;
-}> = ({ isOpen, initialBucket, onClose, cycle, bucketBalances }) => {
+  freeToSpend: number;
+}> = ({ isOpen, initialBucket, onClose, cycle, bucketBalances, freeToSpend }) => {
   const [selectedBucket, setSelectedBucket] = useState<BucketKey>(initialBucket);
   const [amountStr, setAmountStr] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -301,67 +311,23 @@ const MoneyBucketsModal: React.FC<{
   const hasAmount = !Number.isNaN(parsedInput) && parsedInput > 0;
   const amountALL = hasAmount ? convertToALL(parsedInput, currency) : 0;
 
-  const getCycleBucketValue = (key: BucketKey): number => {
-    if (key === 'travel') return cycle.travelStashALL ?? 0;
-    if (key === 'savings') return cycle.savingsALL ?? 0;
-    if (key === 'investments') return cycle.investmentsALL ?? 0;
-    return cycle.sharingALL ?? 0;
-  };
+  const exceedsBalance = amountALL > currentBalance + 0.5;
+  const exceedsFree = amountALL > freeToSpend + 0.5;
 
-  const handleAdd = async () => {
-    if (!hasAmount || amountALL <= 0) return;
+  const moveMoney = async (direction: 1 | -1) => {
+    if (!hasAmount || isSaving || (direction === -1 && exceedsBalance)) return;
     setIsSaving(true);
-    await saveBudgetCycle({
-      ...cycle,
-      travelStashALL:
-        selectedBucket === 'travel'
-          ? getCycleBucketValue('travel') + amountALL
-          : getCycleBucketValue('travel'),
-      savingsALL:
-        selectedBucket === 'savings'
-          ? getCycleBucketValue('savings') + amountALL
-          : getCycleBucketValue('savings'),
-      investmentsALL:
-        selectedBucket === 'investments'
-          ? getCycleBucketValue('investments') + amountALL
-          : getCycleBucketValue('investments'),
-      sharingALL:
-        selectedBucket === 'sharing'
-          ? getCycleBucketValue('sharing') + amountALL
-          : getCycleBucketValue('sharing'),
-      bufferPoolALL: cycle.bufferPoolALL - amountALL,
-    });
-    setAmountStr('');
-    setIsSaving(false);
-    onClose();
-  };
-
-  const handleWithdraw = async () => {
-    if (!hasAmount || amountALL <= 0) return;
-    setIsSaving(true);
-    await saveBudgetCycle({
-      ...cycle,
-      travelStashALL:
-        selectedBucket === 'travel'
-          ? Math.max(0, getCycleBucketValue('travel') - amountALL)
-          : getCycleBucketValue('travel'),
-      savingsALL:
-        selectedBucket === 'savings'
-          ? Math.max(0, getCycleBucketValue('savings') - amountALL)
-          : getCycleBucketValue('savings'),
-      investmentsALL:
-        selectedBucket === 'investments'
-          ? Math.max(0, getCycleBucketValue('investments') - amountALL)
-          : getCycleBucketValue('investments'),
-      sharingALL:
-        selectedBucket === 'sharing'
-          ? Math.max(0, getCycleBucketValue('sharing') - amountALL)
-          : getCycleBucketValue('sharing'),
-      bufferPoolALL: cycle.bufferPoolALL + amountALL,
-    });
-    setAmountStr('');
-    setIsSaving(false);
-    onClose();
+    try {
+      const delta = amountALL * direction;
+      await saveBudgetCycle({
+        ...cycle,
+        [meta.cycleField]: Math.max(0, (cycle[meta.cycleField] ?? 0) + delta),
+        bufferPoolALL: cycle.bufferPoolALL - delta,
+      });
+      onClose();
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -380,7 +346,7 @@ const MoneyBucketsModal: React.FC<{
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900">{meta.label}</h3>
-              <p className="text-[10px] text-slate-500">Current: {format(currentBalance)}</p>
+              <p className="text-[11px] text-slate-500">{format(freeToSpend)} free to spend</p>
             </div>
           </div>
           <button
@@ -404,50 +370,70 @@ const MoneyBucketsModal: React.FC<{
                   : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
               )}
             >
-              {b.label}
+              <span className="block truncate">{b.label}</span>
+              <span className="block font-mono font-semibold text-[11px] opacity-80">
+                {format(bucketBalances[b.key])}
+              </span>
             </button>
           ))}
         </div>
 
-        <div className="space-y-3">
-          <Field label={`Amount to move (${currency})`}>
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void moveMoney(1);
+          }}
+        >
+          <Field label={`Amount (${currency})`}>
             <input
               type="number"
               inputMode="decimal"
               step="any"
+              autoFocus
               value={amountStr}
               onChange={(e) => setAmountStr(e.target.value)}
               placeholder="0"
-              className={inputClass}
+              className={cn(inputClass, 'py-3 text-2xl font-bold')}
             />
           </Field>
-          {hasAmount && currency !== 'ALL' && (
-            <p className="text-[11px] font-mono text-emerald-600 font-semibold">
-              ≈ {Math.round(amountALL).toLocaleString()} L base Lek
+          <div className="grid grid-cols-4 gap-1.5">
+            {(currency === 'ALL' ? [500, 1000, 2000, 5000] : [5, 10, 20, 50]).map((step) => (
+              <button
+                key={step}
+                type="button"
+                onClick={() => setAmountStr(String((hasAmount ? parsedInput : 0) + step))}
+                className="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-mono font-semibold text-slate-600 cursor-pointer transition-colors"
+              >
+                +{step}
+              </button>
+            ))}
+          </div>
+          {hasAmount && (
+            <p className={cn('text-[11px] leading-relaxed', exceedsFree ? 'text-amber-700' : 'text-slate-500')}>
+              {exceedsFree
+                ? `Adding this is ${format(amountALL - freeToSpend)} more than you have free to spend.`
+                : `Adding this leaves ${format(freeToSpend - amountALL)} free to spend.`}
             </p>
           )}
-          <p className="text-[10px] text-slate-500 leading-relaxed">
-            Bucket expenses and repayments are tracked separately from your daily food budget so your &ldquo;Left to spend today&rdquo; stays accurate.
-          </p>
           <div className="grid grid-cols-2 gap-2 pt-1">
             <button
               type="button"
-              onClick={handleWithdraw}
-              disabled={isSaving || !hasAmount}
-              className="py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold cursor-pointer hover:bg-slate-50 disabled:opacity-50"
+              onClick={() => void moveMoney(-1)}
+              disabled={isSaving || !hasAmount || exceedsBalance}
+              className="py-3 rounded-2xl bg-white border border-slate-200 text-slate-600 text-sm font-semibold cursor-pointer hover:bg-slate-50 disabled:opacity-50"
             >
-              Withdraw
+              Take out
             </button>
             <button
-              type="button"
-              onClick={handleAdd}
+              type="submit"
               disabled={isSaving || !hasAmount}
-              className="py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-bold cursor-pointer hover:bg-emerald-700 disabled:opacity-50"
+              className="py-3 rounded-2xl bg-emerald-600 text-white text-sm font-bold cursor-pointer hover:bg-emerald-700 disabled:opacity-50"
             >
-              Top Up Bucket
+              Add
             </button>
           </div>
-        </div>
+        </form>
       </div>
     </div>
   );
@@ -1055,7 +1041,7 @@ export const BudgetView: React.FC = () => {
     open: false,
     bucket: 'travel',
   });
-  const [isBucketsExpanded, setIsBucketsExpanded] = useState(false);
+  const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
   const [isAuditOpen, setIsAuditOpen] = useState(false);
   const [infoModal, setInfoModal] = useState<{ title: string; description: string } | null>(null);
 
@@ -1225,6 +1211,7 @@ export const BudgetView: React.FC = () => {
         onClose={() => setBucketModalState((prev) => ({ ...prev, open: false }))}
         cycle={cycle}
         bucketBalances={bucketBalances}
+        freeToSpend={stats.freeToSpend}
       />
       <AuditPanel isOpen={isAuditOpen} onClose={() => setIsAuditOpen(false)} />
 
@@ -1278,7 +1265,52 @@ export const BudgetView: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. Key Cycle & Balance Stats */}
+      {/* 2. Money Buckets */}
+      <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Money Buckets</h3>
+          <span className="text-xs font-mono font-bold text-slate-700">{format(totalBucketsBalance)}</span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          {BUCKET_META.map((b) => {
+            const allocated = cycle[b.cycleField] ?? 0;
+            const spent = stats[b.spentField];
+            const overspent = spent - allocated;
+            return (
+              <button
+                key={b.key}
+                type="button"
+                aria-label={`Move money for ${b.label}`}
+                onClick={() => setBucketModalState({ open: true, bucket: b.key })}
+                className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-left min-w-0 cursor-pointer hover:border-emerald-300 active:bg-slate-100 transition-colors"
+              >
+                <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                  {b.icon}
+                  <span className="truncate flex-1">{b.label}</span>
+                  <Plus className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                </span>
+                <span className="block mt-1.5 text-base font-mono font-bold text-slate-900 truncate">
+                  {format(bucketBalances[b.key])}
+                </span>
+                <span className={cn('block text-[10px] truncate', overspent > 0.5 ? 'text-rose-600' : 'text-slate-500')}>
+                  {overspent > 0.5
+                    ? `overspent by ${format(overspent)}`
+                    : spent > 0
+                      ? `${format(spent)} spent`
+                      : allocated > 0
+                        ? 'nothing spent yet'
+                        : 'empty'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <BucketRulesManager cycle={cycle} />
+      </div>
+
+      {/* 3. Key Cycle & Balance Stats */}
       <div className="grid grid-cols-2 gap-2.5">
         <StatTile
           icon={<Wallet className="w-3.5 h-3.5 text-emerald-600" />}
@@ -1316,7 +1348,7 @@ export const BudgetView: React.FC = () => {
         />
       </div>
 
-      {/* 3. Debts & Shared Balances */}
+      {/* 4. Debts & Shared Balances */}
       <div>
         <DebtsAndSharedCard
           localDebts={openDebts}
@@ -1324,10 +1356,10 @@ export const BudgetView: React.FC = () => {
         />
       </div>
 
-      {/* 4. Planned Big Expenses */}
+      {/* 5. Planned Big Expenses */}
       <BigExpensesCard cycle={cycle} expenses={expenses} />
 
-      {/* 5. Account Reconciliation */}
+      {/* 6. Account Reconciliation */}
       <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between pb-1 border-b border-slate-100">
           <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Account Reconciliation</h4>
@@ -1341,21 +1373,25 @@ export const BudgetView: React.FC = () => {
         <CustomAccountsManager cycle={cycle} liveAccounts={stats.auxAccounts} />
       </div>
 
-      {/* 6. Where Is My Money Breakdown */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-3">
-        <div className="flex items-center justify-between">
-          <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+      {/* 7. Where Is My Money Breakdown */}
+      <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-3">
+        <button
+          type="button"
+          onClick={() => setIsBreakdownOpen((prev) => !prev)}
+          aria-expanded={isBreakdownOpen}
+          className="w-full flex items-center gap-2 text-left cursor-pointer"
+        >
+          <span className="flex-1 text-xs font-bold text-slate-500 uppercase tracking-wider">
             Where is my money?
-          </p>
-          <button
-            onClick={() => setIsAuditOpen(true)}
-            className="flex items-center gap-1 text-[10px] text-emerald-600 hover:text-emerald-700 font-semibold cursor-pointer"
-          >
-            <Search className="w-3 h-3" />
-            Audit
-          </button>
-        </div>
+          </span>
+          <span className="text-xs font-mono font-bold text-slate-700">{format(walletTotal)}</span>
+          <ChevronDown
+            className={cn('w-4 h-4 text-slate-400 transition-transform', isBreakdownOpen && 'rotate-180')}
+          />
+        </button>
 
+        {isBreakdownOpen && (
+          <>
         <div className="space-y-1.5 text-[11px] font-mono">
           <div className="flex justify-between">
             <span className="text-slate-500">Bank</span>
@@ -1448,61 +1484,16 @@ export const BudgetView: React.FC = () => {
             <span className="text-slate-900 font-bold">{format(grandTotal)}</span>
           </div>
         </div>
-      </div>
 
-      {/* 7. Compact Collapsible Money Buckets + Auto-Rules */}
-      <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-2.5">
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => setIsBucketsExpanded((prev) => !prev)}
-            className="flex items-center gap-2 text-left cursor-pointer group"
-          >
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider group-hover:text-slate-700">
-              Money Buckets
-            </span>
-            <span className="text-xs font-mono font-bold text-slate-700">
-              {format(totalBucketsBalance)}
-            </span>
-            <ChevronDown
-              className={cn(
-                'w-3.5 h-3.5 text-slate-400 transition-transform',
-                isBucketsExpanded && 'rotate-180'
-              )}
-            />
-          </button>
-          <button
-            type="button"
-            onClick={() => setBucketModalState({ open: true, bucket: 'travel' })}
-            className="text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
-          >
-            Adjust
-          </button>
-        </div>
-
-        {isBucketsExpanded && (
-          <div className="space-y-2 pt-1 border-t border-slate-100 animate-in fade-in">
-            <div className="divide-y divide-slate-100">
-              {BUCKET_META.map((b) => (
-                <button
-                  key={b.key}
-                  type="button"
-                  onClick={() => setBucketModalState({ open: true, bucket: b.key })}
-                  className="w-full py-2 flex items-center justify-between text-xs hover:bg-slate-50 px-1.5 rounded-lg transition-colors cursor-pointer"
-                >
-                  <span className="flex items-center gap-2 font-semibold text-slate-700">
-                    {b.icon}
-                    <span>{b.label}</span>
-                  </span>
-                  <span className="font-mono font-bold text-slate-900">
-                    {format(bucketBalances[b.key])}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <BucketRulesManager cycle={cycle} />
-          </div>
+            <button
+              type="button"
+              onClick={() => setIsAuditOpen(true)}
+              className="w-full pt-3 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[11px] text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+              Check the calculations
+            </button>
+          </>
         )}
       </div>
 
