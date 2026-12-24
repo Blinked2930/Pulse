@@ -1,6 +1,7 @@
 // src/components/QuickEntryView.tsx
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useConvex } from 'convex/react';
+import { useUser } from '@clerk/clerk-react';
 import { api } from '../../convex/_generated/api';
 import {
   ArrowRight,
@@ -52,6 +53,8 @@ import {
   addTransfer,
   addDebt,
   updateDebt,
+  deleteDebt,
+  deleteExpense,
   settleDebtCash,
   saveBudgetCycle,
   db,
@@ -65,6 +68,7 @@ import { convertToALL, convertFromALL, formatCurrency, evaluateAmountExpression 
 import { dateToNoonISO, toDateInputValue } from '../utils/budget';
 import { CATEGORY_CONFIG, categoryToFundingBucket, isStashCategory, normalizeCategory } from '../utils/categoryConfig';
 import { getDefaultBucketForDate, resolveBucketForDate } from '../utils/bucketRules';
+import { findSelfMember } from '../utils/divvyBridge';
 import { cn } from '../utils/cn';
 
 type EntryMode = 'expense' | 'withdraw' | 'lend' | 'settle';
@@ -276,9 +280,11 @@ export const QuickEntryView: React.FC = () => {
   const { cycle, stats } = useBudgetCycle();
   const { currency: defaultAppCurrency, format } = useCurrency();
 
+  const { user } = useUser();
   const convex = useConvex();
   const convexGroups = useQuery((api as any).groups?.getMyGroups || (api as any).groups?.listGroups, {}) || [];
   const addConvexExpense = useMutation((api as any).groups?.addExpense || (api as any).groups?.addGroupExpense);
+  const addConvexSettlement = useMutation((api as any).groups?.settleGroupDebt);
 
   const todayStr = toDateInputValue(new Date());
 
@@ -342,9 +348,7 @@ export const QuickEntryView: React.FC = () => {
   useEffect(() => {
     if (editingId || hasManualBucketOverride) return;
     const ruleBucket = getDefaultBucketForDate(cycle?.bucketRules, activeEntryDate);
-    if (ruleBucket) {
-      setFundingBucket(ruleBucket);
-    }
+    setFundingBucket(ruleBucket);
   }, [cycle?.bucketRules, activeEntryDate, editingId, hasManualBucketOverride]);
 
   const splitGroupDetails = useQuery(
@@ -450,9 +454,13 @@ export const QuickEntryView: React.FC = () => {
   };
 
   const handleCategoryChange = (next: Category) => {
+    // Leaving a stash category drops its bucket. Otherwise keep the bucket, so
+    // picking a category doesn't cancel an active time-period rule.
+    if (isStashCategory(category)) {
+      setHasManualBucketOverride(true);
+      setFundingBucket(undefined);
+    }
     setCategory(next);
-    setHasManualBucketOverride(true);
-    setFundingBucket(categoryToFundingBucket(next));
   };
 
   const handleSelectDailyBudget = () => {
@@ -463,14 +471,15 @@ export const QuickEntryView: React.FC = () => {
     }
   };
 
-  const handleSelectOtherStash = () => {
+  const handleSelectStash = (stash: Category) => {
     setHasManualBucketOverride(true);
-    if (!isStashCategory(category)) {
-      setCategory('Travel');
-      setFundingBucket('travel');
-    } else {
-      setFundingBucket(categoryToFundingBucket(category));
-    }
+    // Keep a daily category that is already funded by a stash (e.g. groceries on a trip).
+    if (!isOtherActive || isStashCategory(category)) setCategory(stash);
+    setFundingBucket(categoryToFundingBucket(stash));
+  };
+
+  const handleSelectOtherStash = () => {
+    if (!isOtherActive) handleSelectStash('Travel');
   };
 
   const handleQuickAdd = (inc: number) => {
@@ -541,13 +550,13 @@ export const QuickEntryView: React.FC = () => {
       if (linkedDebt.direction === 'iOwe') {
         setPayMethod('SomeoneElse');
         setPayerName(linkedDebt.counterparty);
-        setShareAmountStr(String(linkedDebt.amountALL));
+        // The entry already is your share; repeating it here would override amount edits.
       } else if (linkedDebt.direction === 'OwedToMe') {
         setIsSplitWithFriend(true);
         setFriendName(linkedDebt.counterparty);
-        setFriendShareStr(String(linkedDebt.amountALL));
+        setFriendShareStr(String(convertFromALL(linkedDebt.amountALL, defaultAppCurrency)));
       }
-    } else if (expense.budgetAmountALL !== undefined && expense.budgetAmountALL < expense.amountInALL) {
+    } else if (expense.budgetAmountALL !== undefined && expense.budgetAmountALL > 0 && expense.budgetAmountALL < expense.amountInALL) {
       setIsSplitWithFriend(true);
       setFriendShareStr(String(expense.amountInALL - expense.budgetAmountALL));
     }
@@ -578,33 +587,47 @@ export const QuickEntryView: React.FC = () => {
     }
   };
 
-  const mirrorLendToDivvy = async (lendRecord: { counterparty: string }): Promise<string> => {
-    if (!lendSyncGroupId) return '';
+  /** `synced` means Divvy now holds the entry, so the local copy must go or it counts twice. */
+  type MirrorResult = { synced: boolean; note: string };
+  const OFFLINE_MIRROR: MirrorResult = { synced: false, note: ' · Offline, saved in Pulse only' };
+  const NO_SELF_MIRROR: MirrorResult = {
+    synced: false,
+    note: ' · Divvy mirror skipped (could not find you in the group)',
+  };
+
+  const findSelf = (members: any[], friendId: string) =>
+    findSelfMember(
+      members.filter((m) => m._id !== friendId),
+      user?.id,
+      [user?.fullName ?? '', user?.firstName ?? '', user?.username ?? '', 'You', 'Me']
+    );
+
+  const mirrorLendToDivvy = async (
+    lendRecord: { counterparty: string },
+    paidWith: PaymentSource
+  ): Promise<MirrorResult> => {
+    if (!lendSyncGroupId) return { synced: false, note: '' };
+    if (!navigator.onLine) return OFFLINE_MIRROR;
 
     try {
       const groupDetails: any = await convex.query(
         (api as any).groups.getGroupDetails,
         { groupId: lendSyncGroupId as any }
       );
-      if (!groupDetails || !Array.isArray(groupDetails.members)) return '';
+      if (!groupDetails || !Array.isArray(groupDetails.members)) {
+        return { synced: false, note: ' · Divvy mirror failed' };
+      }
 
       const target = lendRecord.counterparty.trim().toLowerCase();
       const matchedMember = groupDetails.members.find(
         (m: any) => (m.name || '').trim().toLowerCase() === target
       );
       if (!matchedMember) {
-        return ' · Divvy mirror skipped (no matching member)';
+        return { synced: false, note: ' · Divvy mirror skipped (no matching member)' };
       }
 
-      const selfMember =
-        groupDetails.members.find((m: any) => m._id !== matchedMember._id) ??
-        groupDetails.members[0];
-      if (!selfMember) return '';
-
-      const paidBy =
-        lendDirection === 'OwedToMe' ? selfMember._id : matchedMember._id;
-      const borrower =
-        lendDirection === 'OwedToMe' ? matchedMember._id : selfMember._id;
+      const selfMember = findSelf(groupDetails.members, matchedMember._id);
+      if (!selfMember) return NO_SELF_MIRROR;
 
       const groupCurrency: string = groupDetails.group?.currency || 'EUR';
       const amountInGroupCurrency =
@@ -612,28 +635,43 @@ export const QuickEntryView: React.FC = () => {
           ? parsedAmount
           : convertFromALL(normalizedALL, groupCurrency as any);
 
-      await addConvexExpense({
-        groupId: lendSyncGroupId,
-        title: lendNote.trim() || `Loan with ${lendRecord.counterparty}`,
-        amount: parsedAmount,
-        currency: defaultAppCurrency,
-        amountInGroupCurrency,
-        amountInALL: normalizedALL,
-        category: 'Other',
-        paidByMemberId: paidBy,
-        splitType: 'exact',
-        splits: [
-          {
-            memberId: borrower,
-            amountGroup: amountInGroupCurrency,
-            amountALL: normalizedALL,
-          },
-        ],
-      });
-      return ' · Synced to Divvy';
+      if (lendDirection === 'iOwe') {
+        // Borrowed cash is a transfer to you. As an expense it would count as spending.
+        await addConvexSettlement({
+          groupId: lendSyncGroupId,
+          fromMemberId: matchedMember._id,
+          toMemberId: selfMember._id,
+          amount: parsedAmount,
+          currency: defaultAppCurrency,
+          amountInGroupCurrency,
+          amountALL: normalizedALL,
+          paidWith,
+        });
+      } else {
+        await addConvexExpense({
+          groupId: lendSyncGroupId,
+          title: lendNote.trim() || `Loan with ${lendRecord.counterparty}`,
+          amount: parsedAmount,
+          currency: defaultAppCurrency,
+          amountInGroupCurrency,
+          amountInALL: normalizedALL,
+          category: 'Other',
+          paidByMemberId: selfMember._id,
+          splitType: 'exact',
+          splits: [
+            {
+              memberId: matchedMember._id,
+              amountGroup: amountInGroupCurrency,
+              amountALL: normalizedALL,
+            },
+          ],
+          paidWith,
+        });
+      }
+      return { synced: true, note: ' · Saved in Divvy' };
     } catch (err) {
       console.warn('Divvy lend mirror failed:', err);
-      return ' · Divvy mirror failed';
+      return { synced: false, note: ' · Divvy mirror failed, saved in Pulse only' };
     }
   };
 
@@ -645,26 +683,30 @@ export const QuickEntryView: React.FC = () => {
     friendShare: number;
     title: string;
     category: Category;
-  }): Promise<string> => {
+    paidWith: PaymentSource;
+    fundingBucket?: FundingBucket;
+    timestamp?: string;
+  }): Promise<MirrorResult> => {
+    if (!navigator.onLine) return OFFLINE_MIRROR;
     try {
       const groupDetails: any = await convex.query(
         (api as any).groups.getGroupDetails,
         { groupId: params.groupId as any }
       );
-      if (!groupDetails || !Array.isArray(groupDetails.members)) return '';
+      if (!groupDetails || !Array.isArray(groupDetails.members)) {
+        return { synced: false, note: ' · Divvy mirror failed' };
+      }
 
       const target = params.friendName.trim().toLowerCase();
       const matchedMember = groupDetails.members.find(
         (m: any) => (m.name || '').trim().toLowerCase() === target
       );
       if (!matchedMember) {
-        return ' · Divvy mirror skipped (no matching member)';
+        return { synced: false, note: ' · Divvy mirror skipped (no matching member)' };
       }
 
-      const selfMember =
-        groupDetails.members.find((m: any) => m._id !== matchedMember._id) ??
-        groupDetails.members[0];
-      if (!selfMember) return '';
+      const selfMember = findSelf(groupDetails.members, matchedMember._id);
+      if (!selfMember) return NO_SELF_MIRROR;
 
       const groupCurrency: string = groupDetails.group?.currency || 'EUR';
       const totalALL = convertToALL(params.totalAmount, defaultAppCurrency);
@@ -690,6 +732,9 @@ export const QuickEntryView: React.FC = () => {
         amountInGroupCurrency: totalGroup,
         amountInALL: totalALL,
         category: params.category || 'Other',
+        paidWith: params.paidWith,
+        fundingBucket: params.fundingBucket,
+        timestamp: params.timestamp ? new Date(params.timestamp).getTime() : undefined,
         paidByMemberId: selfMember._id,
         splitType: 'exact',
         splits: [
@@ -697,10 +742,10 @@ export const QuickEntryView: React.FC = () => {
           { memberId: matchedMember._id, amountGroup: friendGroup, amountALL: friendCents / 100 },
         ],
       });
-      return ' · Synced to Divvy';
+      return { synced: true, note: ' · Saved in Divvy' };
     } catch (err) {
       console.warn('Divvy mirror failed:', err);
-      return ' · Divvy mirror failed';
+      return { synced: false, note: ' · Divvy mirror failed, saved in Pulse only' };
     }
   };
 
@@ -746,7 +791,6 @@ export const QuickEntryView: React.FC = () => {
             ? getDefaultBucketForDate(cycle?.bucketRules, activeEntryDate)
             : undefined) ??
           categoryToFundingBucket(category);
-        const isStash = Boolean(effectiveBucket) || isStashCategory(category);
 
         const baseData = {
           amount: parsedAmount,
@@ -759,13 +803,11 @@ export const QuickEntryView: React.FC = () => {
         if (editingId) {
           const updates: Partial<Omit<ExpenseRecord, 'id'>> = {
             ...baseData,
+            amount: payMethod === 'SomeoneElse' && hasShare ? shareAmount : parsedAmount,
             paidWith: payMethod === 'SomeoneElse' ? undefined : (payMethod as PaymentSource),
             walletNeutral: payMethod === 'SomeoneElse',
-            budgetAmountALL: isStash
-              ? 0
-              : isSplitWithFriend && friendShareAmount > 0
-                ? myShareALL
-                : undefined,
+            budgetAmountALL:
+              isSplitWithFriend && friendShareAmount > 0 ? myShareALL : undefined,
           };
           const dateChanged = dateOverride !== originalDateOverride;
           if (dateChanged) {
@@ -775,20 +817,23 @@ export const QuickEntryView: React.FC = () => {
           }
           await updateExpense(editingId, updates);
 
-          const existingDebt = debts.find((d) => d.id === editingId || d.sourceExpenseId === editingId);
+          const edited = expenses.find((x) => x.id === editingId);
+          // Repayment and loan rows also carry a debtId, but editing one must not resize the debt.
+          const editedDebtId = edited?.debtRelated ? undefined : edited?.debtId;
+          const existingDebt = debts.find(
+            (d) => d.id === editedDebtId || d.sourceExpenseId === editingId
+          );
           if (existingDebt) {
             if (payMethod === 'SomeoneElse') {
               const oweAmount = hasShare ? normalizedShareALL : normalizedALL;
               await updateDebt(existingDebt.id, {
                 counterparty: payerName.trim(),
                 amountALL: oweAmount,
-                remainingALL: Math.min(existingDebt.remainingALL, oweAmount),
               });
             } else if (isSplitWithFriend && friendShareAmount > 0) {
               await updateDebt(existingDebt.id, {
                 counterparty: friendName.trim(),
                 amountALL: normalizedFriendShareALL,
-                remainingALL: Math.min(existingDebt.remainingALL, normalizedFriendShareALL),
               });
             }
           }
@@ -810,6 +855,7 @@ export const QuickEntryView: React.FC = () => {
               purchaseDetails: {
                 category,
                 itemName: itemName.trim() || undefined,
+                fundingBucket: effectiveBucket,
               },
               timestamp,
             });
@@ -829,10 +875,9 @@ export const QuickEntryView: React.FC = () => {
             const newExpense = await addExpense({
               ...baseData,
               paidWith: payMethod as PaymentSource,
-              budgetAmountALL: isStash ? 0 : myShareALL,
+              budgetAmountALL: myShareALL,
               walletNeutral: false,
               debtId: debt.id,
-              isDebtOrigin: true,
               timestamp,
             });
 
@@ -840,7 +885,7 @@ export const QuickEntryView: React.FC = () => {
 
             let mirrorSuffix = '';
             if (splitSyncGroupId) {
-              mirrorSuffix = await mirrorSplitToDivvy({
+              const mirror = await mirrorSplitToDivvy({
                 groupId: splitSyncGroupId,
                 friendName: friendName.trim(),
                 totalAmount: parsedAmount,
@@ -848,7 +893,13 @@ export const QuickEntryView: React.FC = () => {
                 friendShare: normalizedFriendShareALL,
                 title: itemName.trim() || `${category} with ${friendName}`,
                 category,
+                paidWith: payMethod as PaymentSource,
+                fundingBucket: effectiveBucket,
+                timestamp,
               });
+              mirrorSuffix = mirror.note;
+              // Deletes the linked debt too.
+              if (mirror.synced) await deleteExpense(newExpense.id);
             }
 
             const latencyMs = Math.round(performance.now() - startTime);
@@ -859,7 +910,6 @@ export const QuickEntryView: React.FC = () => {
             await addExpense({
               ...baseData,
               paidWith: payMethod as PaymentSource,
-              budgetAmountALL: isStash ? 0 : undefined,
               walletNeutral: false,
               timestamp,
             });
@@ -884,15 +934,20 @@ export const QuickEntryView: React.FC = () => {
           `${withdrawDirection === 'BankToCash' ? 'Withdrew' : 'Deposited'} ${formatCurrency(parsedAmount, defaultAppCurrency)}`
         );
       } else if (mode === 'lend') {
+        const lendPaidWith: PaymentSource =
+          payMethod === 'SomeoneElse' ? 'Cash' : (payMethod as PaymentSource);
         const lendRecord = await addDebt({
           counterparty: lendPerson,
           direction: lendDirection,
           amountALL: normalizedALL,
           note: lendNote.trim() || undefined,
-          moveWalletWith: payMethod === 'SomeoneElse' ? 'Cash' : (payMethod as PaymentSource),
+          moveWalletWith: lendPaidWith,
         });
 
-        const mirrorSuffix = await mirrorLendToDivvy(lendRecord);
+        const mirror = await mirrorLendToDivvy(lendRecord, lendPaidWith);
+        // Deletes the linked wallet entry too.
+        if (mirror.synced) await deleteDebt(lendRecord.id);
+        const mirrorSuffix = mirror.note;
 
         setFeedback(
           (lendDirection === 'OwedToMe'
@@ -1156,35 +1211,6 @@ export const QuickEntryView: React.FC = () => {
                   })}
                 </div>
               </div>
-
-              <div>
-                <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-1.5">
-                  Stash
-                </span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {STASH_CATEGORIES.map((cat) => {
-                    const selected = category === cat;
-                    return (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => handleCategoryChange(cat)}
-                        className={cn(
-                          'flex items-center gap-1.5 py-2 px-2.5 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer min-w-0',
-                          selected
-                            ? 'bg-emerald-50 border-emerald-500 text-emerald-800 font-bold shadow-xs'
-                            : 'bg-slate-50/70 border-slate-200/80 text-slate-600 hover:bg-slate-100'
-                        )}
-                      >
-                        <span className={cn('shrink-0', selected ? 'text-emerald-600' : 'text-slate-400')}>
-                          {CATEGORY_ICONS[cat]}
-                        </span>
-                        <span className="truncate">{cat}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
             </div>
 
             <div>
@@ -1264,7 +1290,7 @@ export const QuickEntryView: React.FC = () => {
               </div>
             </div>
 
-            {(payMethod === 'Cash' || payMethod === 'Card') && (
+            <div className="space-y-2">
               <div className="flex items-center gap-1.5 px-1">
                 <button
                   type="button"
@@ -1291,7 +1317,32 @@ export const QuickEntryView: React.FC = () => {
                   Other
                 </button>
               </div>
-            )}
+
+              {isOtherActive && (
+                <div className="grid grid-cols-4 gap-1.5 animate-in fade-in">
+                  {STASH_CATEGORIES.map((cat) => {
+                    const bucket = categoryToFundingBucket(cat);
+                    const selected = (fundingBucket ?? categoryToFundingBucket(category)) === bucket;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => handleSelectStash(cat)}
+                        className={cn(
+                          'flex items-center justify-center gap-1 py-1.5 px-1 rounded-xl border text-[10px] font-semibold transition-colors cursor-pointer min-w-0',
+                          selected
+                            ? 'bg-emerald-50 border-emerald-500 text-emerald-800 font-bold'
+                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        )}
+                      >
+                        <span className="truncate">{cat}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             {(payMethod === 'Cash' || payMethod === 'Card') && (
               <div>

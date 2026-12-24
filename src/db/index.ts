@@ -462,7 +462,7 @@ export async function addDebt(data: {
   sourceExpenseId?: string;
   timestamp?: string;
   moveWalletWith?: PaymentSource;
-  purchaseDetails?: { category: Category; itemName?: string };
+  purchaseDetails?: { category: Category; itemName?: string; fundingBucket?: FundingBucket };
   myShareAmountALL?: number;
 }): Promise<DebtRecord> {
   const now = new Date().toISOString();
@@ -511,6 +511,7 @@ export async function addDebt(data: {
       currency: 'ALL',
       category: normalizeCategory(data.purchaseDetails.category),
       itemName: fullItemName,
+      fundingBucket: data.purchaseDetails.fundingBucket,
       budgetAmountALL: myShare,
       debtId: record.id,
       walletNeutral: true,
@@ -544,26 +545,52 @@ export async function updateDebt(id: string, updates: Partial<DebtRecord>): Prom
 
   const newCounterparty = updates.counterparty ?? existing.counterparty;
   const newKey = normalizeKey(newCounterparty);
+  const now = new Date().toISOString();
+  const newAmount = updates.amountALL ?? existing.amountALL;
+  const amountChanged = newAmount !== existing.amountALL;
+
+  // Keep what has already been repaid: the remainder moves by the same amount as the total.
+  const derived: Partial<DebtRecord> = {};
+  if (amountChanged && updates.remainingALL === undefined) {
+    const remainingALL = Math.max(0, existing.remainingALL + newAmount - existing.amountALL);
+    derived.remainingALL = remainingALL;
+    derived.status = remainingALL > 0 ? 'open' : 'resolved';
+    derived.resolvedAt = remainingALL > 0 ? undefined : existing.resolvedAt ?? now;
+    if (existing.myShareAmountALL !== undefined) derived.myShareAmountALL = newAmount;
+  }
 
   await db.debts.update(id, {
+    ...derived,
     ...updates,
     counterparty: newCounterparty,
     counterpartyKey: newKey,
     isSynced: false,
-    updatedAt: new Date().toISOString(),
+    updatedAt: now,
   });
 
-  if (updates.amountALL !== undefined && updates.amountALL !== existing.amountALL) {
-    const linkedExps = await db.expenses.filter((e) => e.debtId === id && !e.deleted).toArray();
-    for (const e of linkedExps) {
-      if (e.isDebtOrigin || e.walletNeutral) {
-        const newAmount = existing.direction === 'iOwe' ? -updates.amountALL : updates.amountALL;
-        await updateExpense(e.id, {
-          amount: e.walletNeutral ? updates.amountALL : newAmount,
-          amountInALL: updates.amountALL,
-        });
-      }
+  if (!amountChanged) return;
+
+  const linkedExps = await db.expenses
+    .filter((e) => !e.deleted && (e.debtId === id || e.id === existing.sourceExpenseId))
+    .toArray();
+  for (const e of linkedExps) {
+    if (e.id === existing.sourceExpenseId) {
+      // Split purchase: the total stays, only your own share changes.
+      await updateExpense(e.id, { budgetAmountALL: Math.max(0, e.amountInALL - newAmount) });
+    } else if (e.isDebtOrigin) {
+      // Loan: money in is negative, money out is positive.
+      const signed = existing.direction === 'iOwe' ? -newAmount : newAmount;
+      await updateExpense(e.id, { amount: signed, currency: 'ALL', amountInALL: signed });
+    } else if (e.walletNeutral && !e.debtRelated && !e.isForgiveness) {
+      // Something they bought for you: the debt is the purchase.
+      await updateExpense(e.id, {
+        amount: newAmount,
+        currency: 'ALL',
+        amountInALL: newAmount,
+        budgetAmountALL: newAmount,
+      });
     }
+    // Repayments, offsets and write-offs are history and keep their own amounts.
   }
 }
 
@@ -817,7 +844,9 @@ export async function saveBudgetCycle(cycle: BudgetCycle): Promise<void> {
   await db.budgetCycles.put({
     ...cycle,
     isSynced: false,
-    updatedAt: cycle.updatedAt ?? now,
+    // Always bump: callers spread the stored cycle, and a stale updatedAt makes
+    // other devices ignore the edit.
+    updatedAt: now,
   });
 }
 
@@ -883,7 +912,8 @@ export async function applyRemoteBudgetCycles(remote: RemoteBudgetCycle[]): Prom
         investmentsALL: r.investmentsALL,
         sharingALL: r.sharingALL,
         plannedBigExpensesALL: r.plannedBigExpensesALL,
-        bucketRules: r.bucketRules,
+        // Older clients omit bucketRules; clearing them sends [].
+        bucketRules: r.bucketRules ?? local?.bucketRules,
         customAccounts: r.customAccounts,
         updatedAt: remoteUpdatedAt,
         deleted: r.deleted,

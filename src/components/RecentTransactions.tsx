@@ -322,7 +322,7 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({
             category: normalizeCategory(a.category),
             itemName: `${a.groupName}: ${a.title}`,
             paidWith: a.paidWith || 'Card',
-            fundingBucket: a.fundingBucket,
+            fundingBucket: a.youPaid === false ? undefined : a.fundingBucket,
             walletNeutral: a.youPaid === false,
             isBigExpense: Boolean(a.isBigExpense),
             timestamp: new Date(a.timestamp).toISOString(),

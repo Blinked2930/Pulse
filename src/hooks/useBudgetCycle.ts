@@ -69,6 +69,7 @@ export function useBudgetCycle() {
             cycleStartMs: Number.isFinite(cycleStartMs) ? cycleStartMs : 0,
             clerkUserId: user?.id ?? 'anonymous',
             displayNames,
+            customAccounts: cycle.customAccounts,
         });
     }, [cycle, myGroups, allGroupDetails, user?.id, user?.fullName, user?.firstName, user?.username]);
 
@@ -86,6 +87,8 @@ export function useBudgetCycle() {
             savingsSpendALL: divvyRollup.totalMySavingsShareALL,
             investmentsSpendALL: divvyRollup.totalMyInvestmentsShareALL,
             sharingSpendALL: divvyRollup.totalMySharingShareALL,
+            settlementBucketSpendALL: divvyRollup.settlementBucketSpendALL,
+            customAccountOutflows: divvyRollup.customAccountOutflows,
             virtualExpenses: divvyRollup.virtualExpenses,
             rollup: divvyRollup,
         };

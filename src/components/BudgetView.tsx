@@ -605,7 +605,8 @@ const ReconcileRow: React.FC<{
 
 const CustomAccountsManager: React.FC<{
   cycle: BudgetCycle;
-}> = ({ cycle }) => {
+  liveAccounts: CustomAccount[];
+}> = ({ cycle, liveAccounts }) => {
   const { currency: defaultCurrency, format } = useCurrency();
   const [showAddForm, setShowAddForm] = useState(false);
   const [accountName, setAccountName] = useState('');
@@ -641,6 +642,9 @@ const CustomAccountsManager: React.FC<{
   const handleUpdateBalance = async (accId: string, newBalanceStr: string) => {
     const val = parseFloat(newBalanceStr);
     if (Number.isNaN(val)) return;
+    // Blurring without a change must not reset lastUpdated: that would drop
+    // the Divvy expenses already deducted from this account.
+    if (liveAccounts.find((acc) => acc.id === accId)?.nativeBalance === val) return;
 
     const updated = customAccounts.map((acc) =>
       acc.id === accId
@@ -724,7 +728,7 @@ const CustomAccountsManager: React.FC<{
         </div>
       )}
 
-      {customAccounts.map((acc) => {
+      {liveAccounts.map((acc) => {
         const converted = convertToALL(acc.nativeBalance, acc.currency);
         return (
           <div
@@ -742,6 +746,7 @@ const CustomAccountsManager: React.FC<{
                 <input
                   type="number"
                   step="any"
+                  key={acc.nativeBalance}
                   defaultValue={acc.nativeBalance}
                   onBlur={(e) => handleUpdateBalance(acc.id, e.target.value)}
                   className="w-20 px-2 py-1 rounded-lg bg-white border border-slate-200 font-mono text-xs font-bold text-right text-slate-900 focus:outline-none focus:border-emerald-500"
@@ -1064,9 +1069,20 @@ export const BudgetView: React.FC = () => {
   };
 
   const saveCycle = (mode: FormMode) => async (values: Omit<BudgetCycle, 'id'>) => {
-    const id = mode === 'edit' && cycle ? cycle.id : crypto.randomUUID();
-    const preservedRules = mode !== 'first' && cycle?.bucketRules ? cycle.bucketRules : [];
-    await saveBudgetCycle({ id, ...values, bucketRules: preservedRules });
+    if (mode === 'edit' && cycle) {
+      await saveBudgetCycle({ ...cycle, ...values });
+    } else {
+      const now = new Date().toISOString();
+      await saveBudgetCycle({
+        id: crypto.randomUUID(),
+        ...values,
+        bucketRules: (mode === 'next' && cycle?.bucketRules) || [],
+        customAccounts:
+          mode === 'next' && stats
+            ? stats.auxAccounts.map((acc) => ({ ...acc, lastUpdated: now }))
+            : [],
+      });
+    }
     setFormMode(null);
   };
 
@@ -1296,7 +1312,7 @@ export const BudgetView: React.FC = () => {
           sub="wallet + debts"
           negative={grandTotal < 0}
           showInfo
-          onClick={() => setInfoModal({ title: 'Net Worth', description: 'Wallet total (bank + cash) plus owed to you minus what you owe.' })}
+          onClick={() => setInfoModal({ title: 'Net Worth', description: 'Wallet total (bank + cash + auxiliary accounts) plus owed to you minus what you owe.' })}
         />
       </div>
 
@@ -1322,7 +1338,7 @@ export const BudgetView: React.FC = () => {
           <ReconcileRow icon={<Banknote className="w-3 h-3" />} label="Physical Cash" estimated={stats.estimatedCashBalance} paidWith="Cash" />
         </div>
 
-        <CustomAccountsManager cycle={cycle} />
+        <CustomAccountsManager cycle={cycle} liveAccounts={stats.auxAccounts} />
       </div>
 
       {/* 6. Where Is My Money Breakdown */}
@@ -1349,6 +1365,12 @@ export const BudgetView: React.FC = () => {
             <span className="text-slate-500">+ Cash</span>
             <span className="text-slate-900">{format(stats.estimatedCashBalance)}</span>
           </div>
+          {stats.auxAccountsTotal !== 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-500">+ Auxiliary accounts</span>
+              <span className="text-slate-900">{format(stats.auxAccountsTotal)}</span>
+            </div>
+          )}
           <div className="flex justify-between pt-1.5 border-t border-slate-100">
             <span className="text-slate-700 font-semibold">= Wallet total</span>
             <span className="text-slate-900 font-bold">{format(walletTotal)}</span>

@@ -1,5 +1,6 @@
 // src/utils/budget.ts
 import type { BudgetCycle, CustomAccount, DebtRecord, ExpenseRecord, TransferRecord } from '../types';
+import { isStashCategory } from './categoryConfig';
 import { convertToALL } from './currency';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -55,7 +56,8 @@ export function isReconciliationEntry(e: ExpenseRecord): boolean {
 
 export function classifyExpense(e: ExpenseRecord): ExpenseBucket {
     if (isReconciliationEntry(e)) return 'reconciliation';
-    if (e.isDebtOrigin) return 'debtOrigin';
+    // Pure loans only: a purchase split with a friend is still your own spending.
+    if (e.isDebtOrigin && e.debtRelated) return 'debtOrigin';
     if (e.debtRelated) return 'debtSettlement';
     if (e.walletNeutral && (e.itemName ?? '').trim().startsWith('Offset from ')) return 'debtSettlement';
     if (e.isForgiveness) return 'forgiveness';
@@ -69,6 +71,10 @@ export function classifyExpense(e: ExpenseRecord): ExpenseBucket {
 }
 
 export function budgetImpactOf(e: ExpenseRecord): number {
+    // Older versions saved stash purchases with 0, so the stash never went down.
+    if (e.budgetAmountALL === 0 && !e.debtId && (e.fundingBucket || isStashCategory(e.category))) {
+        return e.amountInALL;
+    }
     return e.budgetAmountALL ?? e.amountInALL;
 }
 
@@ -100,6 +106,10 @@ export interface DivvySnapshot {
     savingsSpendALL?: number;
     investmentsSpendALL?: number;
     sharingSpendALL?: number;
+    /** Net amount taken from each stash by Divvy settlements (negative = added). */
+    settlementBucketSpendALL?: { travel: number; savings: number; investments: number; sharing: number };
+    /** Divvy outflows per auxiliary account, in that account's own currency. */
+    customAccountOutflows?: Record<string, number>;
     virtualExpenses?: ExpenseRecord[];
     rollup?: unknown;
 }
@@ -139,6 +149,18 @@ export function customAccountBalanceALL(acc: CustomAccount): number {
     } catch {
         return acc.nativeBalance;
     }
+}
+
+/** Account balances after the Divvy expenses paid from them since each was last updated. */
+export function applyAccountOutflows(
+    accounts: CustomAccount[] | undefined | null,
+    outflows: Record<string, number> | undefined
+): CustomAccount[] {
+    return (accounts ?? []).map((acc) => {
+        const spent = outflows?.[acc.id] ?? 0;
+        if (spent === 0) return acc;
+        return { ...acc, nativeBalance: Math.round((acc.nativeBalance - spent) * 100) / 100 };
+    });
 }
 
 export function totalAuxAccountsALL(accounts: CustomAccount[] | undefined | null): number {
@@ -193,6 +215,7 @@ export interface BudgetStats {
     // Wallet side
     estimatedBankBalance: number;
     estimatedCashBalance: number;
+    auxAccounts: CustomAccount[]; // live balances, net of Divvy outflows
     auxAccountsTotal: number;
     walletTotal: number;
 
@@ -335,6 +358,14 @@ export function computeBudgetStats(
         sharingSpent += divvySharing;
     }
 
+    const settled = divvy.settlementBucketSpendALL;
+    if (settled) {
+        dreamsSpent += settled.travel;
+        savingsSpent += settled.savings;
+        investmentsSpent += settled.investments;
+        sharingSpent += settled.sharing;
+    }
+
     for (const t of transfers) {
         if (t.deleted) continue;
         const whenMs = new Date(t.timestamp).getTime();
@@ -357,7 +388,8 @@ export function computeBudgetStats(
     const estimatedCashBalance = startingCash + cashDelta + divvyCashDelta;
 
     // Aux accounts count as part of the everyday pool.
-    const auxAccountsTotal = totalAuxAccountsALL(cycle.customAccounts);
+    const auxAccounts = applyAccountOutflows(cycle.customAccounts, divvy.customAccountOutflows);
+    const auxAccountsTotal = totalAuxAccountsALL(auxAccounts);
 
     const walletTotal = estimatedBankBalance + estimatedCashBalance + auxAccountsTotal;
 
@@ -442,6 +474,7 @@ export function computeBudgetStats(
         bufferPool,
         estimatedBankBalance,
         estimatedCashBalance,
+        auxAccounts,
         auxAccountsTotal,
         walletTotal,
         receivablesALL: totalReceivablesALL,

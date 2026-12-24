@@ -385,7 +385,7 @@ const LedgerItemRow: React.FC<{
     if (Number.isNaN(val) || val <= 0) return;
     await updateDebt(debt.id, {
       amountALL: val,
-      remainingALL: isResolved ? 0 : Math.min(debt.remainingALL, val),
+      ...(isResolved ? { remainingALL: 0 } : {}),
       note: editNote.trim() || undefined,
     });
     setIsEditing(false);

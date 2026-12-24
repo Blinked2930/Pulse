@@ -1,6 +1,7 @@
 // src/utils/divvyBridge.ts
 import {
   type Category,
+  type CustomAccount,
   DEFAULT_EXCHANGE_RATES,
   type ExchangeRates,
   type ExpenseRecord,
@@ -46,6 +47,7 @@ export interface BridgeGroupExpense {
   splits: Array<{ memberId: string; amountALL: number; amountGroup?: number }>;
   paidWith?: 'Cash' | 'Card';
   fundingBucket?: FundingBucket;
+  customAccountId?: string;
   isBigExpense?: boolean;
   syncToPulse?: boolean;
   pulseSourceExpenseId?: string;
@@ -120,7 +122,12 @@ export interface BridgeCycleRollup {
   walletCardDeltaALL: number;
   walletCashDeltaALL: number;
 
+  /** Paid from auxiliary accounts (keyed by account id, native currency). Not in the wallet deltas. */
+  customAccountOutflows: Record<string, number>;
+
   bucketDeltasALL: BucketDeltasALL;
+  /** Net amount taken from each stash by settlements (negative = added). */
+  settlementBucketSpendALL: BucketDeltasALL;
 
   totalMyConsumptionALL: number;
   totalMyRegularBudgetShareALL: number;
@@ -231,6 +238,7 @@ interface RollupInput {
   cycleStartMs: number;
   clerkUserId: string | null | undefined;
   displayNames: string[];
+  customAccounts?: CustomAccount[];
   rates?: ExchangeRates;
 }
 
@@ -257,12 +265,15 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
     walletCardDeltaALL: 0,
     walletCashDeltaALL: 0,
 
+    customAccountOutflows: {},
+
     bucketDeltasALL: {
       travel: 0,
       savings: 0,
       investments: 0,
       sharing: 0,
     },
+    settlementBucketSpendALL: { travel: 0, savings: 0, investments: 0, sharing: 0 },
 
     totalMyConsumptionALL: 0,
     totalMyRegularBudgetShareALL: 0,
@@ -277,6 +288,8 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
     categoryCounts: {},
     virtualExpenses: [],
   };
+
+  const accountsById = new Map((input.customAccounts ?? []).map((a) => [a.id, a]));
 
   const detailsList: BridgeGroupDetails[] = [];
   if (Array.isArray(input.groupDetailsList) && input.groupDetailsList.length > 0) {
@@ -314,7 +327,9 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
       const foodType = normalizeFoodType(exp.foodType);
       const category = mapDivvyCategory(exp.category, { vendorType, foodType });
       const isBig = Boolean(exp.isBigExpense);
-      const bucket = exp.fundingBucket ?? categoryToFundingBucket(category);
+      // The stash on an expense is the payer's own choice; it says nothing about yours.
+      const bucket =
+        (youPaid ? exp.fundingBucket : undefined) ?? categoryToFundingBucket(category);
       const estimatedMeals =
         typeof exp.estimatedMeals === 'number' && exp.estimatedMeals > 0
           ? exp.estimatedMeals
@@ -336,7 +351,24 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
         };
         result.expensesYouPaid.push(enriched);
         result.totalExpensesYouPaidALL += myPaidALL;
-        if (source === 'Cash') {
+        const account = exp.customAccountId ? accountsById.get(exp.customAccountId) : undefined;
+        // On a co-paid expense an unknown id may be the other payer's account, so
+        // it still hits this wallet. On one you paid alone it is an account you deleted.
+        const paidAlone = myPaidALL >= normalized.amountInALL - 0.01;
+        if (account) {
+          // The stored balance already includes anything paid before it was last updated.
+          const updatedMs = account.lastUpdated ? new Date(account.lastUpdated).getTime() : 0;
+          if (exp.timestamp > updatedMs) {
+            const native =
+              exp.currency === account.currency && normalized.amountInALL > 0
+                ? exp.amount * (myPaidALL / normalized.amountInALL)
+                : myPaidALL / (rates[account.currency] ?? 1);
+            result.customAccountOutflows[account.id] =
+              (result.customAccountOutflows[account.id] ?? 0) + native;
+          }
+        } else if (exp.customAccountId && paidAlone) {
+          // Deleted account: its balance is gone, and the bank never paid for this.
+        } else if (source === 'Cash') {
           result.totalExpensesYouPaidCashALL += myPaidALL;
         } else {
           result.totalExpensesYouPaidCardALL += myPaidALL;
@@ -425,10 +457,11 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
       if (bucket) {
         if (set.toMemberId === self._id) {
           result.bucketDeltasALL[bucket] += normalizedAmountALL;
+          result.settlementBucketSpendALL[bucket] -= normalizedAmountALL;
         } else if (set.fromMemberId === self._id) {
           result.bucketDeltasALL[bucket] -= normalizedAmountALL;
+          result.settlementBucketSpendALL[bucket] += normalizedAmountALL;
         }
-        continue;
       }
 
       const enriched: BridgeGroupSettlement = {

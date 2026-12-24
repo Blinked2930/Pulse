@@ -109,6 +109,7 @@ export function useConvexSync() {
                     investmentsALL: cycle.investmentsALL,
                     sharingALL: cycle.sharingALL,
                     plannedBigExpensesALL: cycle.plannedBigExpensesALL,
+                    bucketRules: cycle.bucketRules,
                     customAccounts: cycle.customAccounts,
                     updatedAt,
                     deleted: cycle.deleted,

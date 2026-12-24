@@ -11,6 +11,7 @@ import {
   classifyExpense,
   budgetImpactOf,
   cycleStartMs,
+  applyAccountOutflows,
   totalAuxAccountsALL,
   type ExpenseBucket,
 } from '../utils/budget';
@@ -92,7 +93,9 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
     walletDeltaALL: 0,
     walletCardDeltaALL: 0,
     walletCashDeltaALL: 0,
+    customAccountOutflows: {},
     bucketDeltasALL: { travel: 0, savings: 0, investments: 0, sharing: 0 },
+    settlementBucketSpendALL: { travel: 0, savings: 0, investments: 0, sharing: 0 },
     totalMyConsumptionALL: 0,
     totalMyRegularBudgetShareALL: 0,
     totalMyBigExpenseShareALL: 0,
@@ -213,7 +216,9 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
       cycle.startingRaiffeisenBalanceALL +
       (cycle.startingCashALL ?? 0) +
       cycle.stipendAmountALL +
-      totalAuxAccountsALL(cycle.customAccounts) -
+      totalAuxAccountsALL(
+        applyAccountOutflows(cycle.customAccounts, rollup.customAccountOutflows)
+      ) -
       movedOut;
     return stats.walletTotal - expected;
   }, [stats, cycle, localInCycle, transfersInCycle, rollup]);

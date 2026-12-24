@@ -1,6 +1,6 @@
 // src/utils/insights.ts
 import type { Category, ExpenseRecord, PaymentSource } from '../types';
-import { classifyExpense } from './budget';
+import { budgetImpactOf, classifyExpense } from './budget';
 
 export interface InsightFilters {
     category: Category | 'all';
@@ -74,7 +74,7 @@ export function aggregate(expenses: ExpenseRecord[]): Aggregate {
 
     for (const e of expenses) {
         if (isNonSpending(e)) continue;
-        total += e.budgetAmountALL ?? e.amountInALL;
+        total += budgetImpactOf(e);
         count += 1;
     }
 
@@ -85,10 +85,13 @@ export function aggregate(expenses: ExpenseRecord[]): Aggregate {
     };
 }
 
+/** Stash and big-expense spending comes out of its own pot, not the daily budget. */
+const DAILY_BUCKETS = new Set(['regular', 'noWalletSpending', 'forgiveness']);
+
 export function spendAgainstBudget(expenses: ExpenseRecord[]): number {
     return expenses
-        .filter((e) => !e.deleted && !isNonSpending(e) && !e.isBigExpense)
-        .reduce((sum, e) => sum + (e.budgetAmountALL ?? e.amountInALL), 0);
+        .filter((e) => !e.deleted && DAILY_BUCKETS.has(classifyExpense(e)))
+        .reduce((sum, e) => sum + (budgetImpactOf(e)), 0);
 }
 
 export function totalOutflow(expenses: ExpenseRecord[]): number {
@@ -115,10 +118,8 @@ export function cashFlow(expenses: ExpenseRecord[]): { inALL: number; outALL: nu
         if (e.debtRelated && e.amount < 0) { inALL += amount; continue; }
         if (e.debtRelated && e.amount > 0) { outALL += amount; continue; }
 
-        if (e.isDebtOrigin) {
-            if (e.amount < 0) inALL += amount;
-            else outALL += amount;
-        }
+        // Split purchase: only the friend's part is money you fronted.
+        if (e.debtId && e.amount > 0) outALL += Math.max(0, amount - budgetImpactOf(e));
     }
 
     return { inALL, outALL, netALL: inALL - outALL };
@@ -138,7 +139,7 @@ export function aggregateByCategory(expenses: ExpenseRecord[]): CategoryStat[] {
     for (const e of expenses) {
         if (isNonSpending(e)) continue;
         if (e.isBigExpense) continue;
-        const amount = e.budgetAmountALL ?? e.amountInALL;
+        const amount = budgetImpactOf(e);
         const existing = map.get(e.category) ?? { total: 0, count: 0 };
         existing.total += amount;
         existing.count += 1;
@@ -171,7 +172,7 @@ export function aggregatePaidWith(expenses: ExpenseRecord[]): PaidWithStat {
     for (const e of expenses) {
         if (isNonSpending(e)) continue;
         if (e.isBigExpense) continue;
-        const amount = e.budgetAmountALL ?? e.amountInALL;
+        const amount = budgetImpactOf(e);
         if (e.paidWith === 'Cash') cash += amount;
         else card += amount;
     }
