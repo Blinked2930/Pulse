@@ -1,5 +1,5 @@
 // src/utils/budget.ts
-import type { BudgetCycle, CustomAccount, DebtRecord, ExpenseRecord, TransferRecord } from '../types';
+import type { BudgetCycle, CustomAccount, DebtRecord, ExchangeRates, ExpenseRecord, TransferRecord } from '../types';
 import { isStashCategory } from './categoryConfig';
 import { convertToALL } from './currency';
 
@@ -138,14 +138,14 @@ export function snapshotFromGroups(
 // ---------------------------------------------------------------------------
 
 /**
- * Convert a custom account's native balance to ALL using the app's static
- * EXCHANGE_RATES table. Good enough for daily display; not for real FX
+ * Convert a custom account's native balance to ALL using the rates from
+ * Settings. Good enough for daily display; not for real FX
  * settlement. If the account currency isn't in the table, treat it as ALL
  * (safer than silently multiplying by 1 for a foreign currency).
  */
-export function customAccountBalanceALL(acc: CustomAccount): number {
+export function customAccountBalanceALL(acc: CustomAccount, rates?: ExchangeRates): number {
     try {
-        return convertToALL(acc.nativeBalance, acc.currency as any);
+        return convertToALL(acc.nativeBalance, acc.currency, rates);
     } catch {
         return acc.nativeBalance;
     }
@@ -163,9 +163,12 @@ export function applyAccountOutflows(
     });
 }
 
-export function totalAuxAccountsALL(accounts: CustomAccount[] | undefined | null): number {
+export function totalAuxAccountsALL(
+    accounts: CustomAccount[] | undefined | null,
+    rates?: ExchangeRates
+): number {
     if (!accounts || accounts.length === 0) return 0;
-    return accounts.reduce((sum, acc) => sum + customAccountBalanceALL(acc), 0);
+    return accounts.reduce((sum, acc) => sum + customAccountBalanceALL(acc, rates), 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -244,7 +247,8 @@ export function computeBudgetStats(
     transfers: TransferRecord[] = [],
     debts: DebtRecord[] = [],
     divvy: DivvySnapshot = EMPTY_DIVVY_SNAPSHOT,
-    now: Date = new Date()
+    now: Date = new Date(),
+    rates?: ExchangeRates
 ): BudgetStats {
     const start = parseLocalDate(cycle.startDate);
     const end = parseLocalDate(cycle.targetEndDate);
@@ -389,7 +393,7 @@ export function computeBudgetStats(
 
     // Aux accounts count as part of the everyday pool.
     const auxAccounts = applyAccountOutflows(cycle.customAccounts, divvy.customAccountOutflows);
-    const auxAccountsTotal = totalAuxAccountsALL(auxAccounts);
+    const auxAccountsTotal = totalAuxAccountsALL(auxAccounts, rates);
 
     const walletTotal = estimatedBankBalance + estimatedCashBalance + auxAccountsTotal;
 

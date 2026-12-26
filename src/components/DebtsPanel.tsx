@@ -1,6 +1,5 @@
 // src/components/DebtsPanel.tsx
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useQuery } from 'convex/react';
 import { useUser } from '@clerk/clerk-react';
 import { api } from '../../convex/_generated/api';
@@ -15,7 +14,6 @@ import {
   ChevronDown,
   Trash2,
   Pencil,
-  TriangleAlert,
   Search,
   RotateCcw,
   Sparkles,
@@ -40,6 +38,9 @@ import { useCurrency } from '../hooks/useCurrency';
 import { convertFromALL, formatCurrency } from '../utils/currency';
 import { findSelfMember, type BridgeGroupDetails } from '../utils/divvyBridge';
 import { cn } from '../utils/cn';
+import { ConfirmDialog, type ConfirmState } from './ui/ConfirmDialog';
+import { Overlay } from './ui/Overlay';
+import { SuggestionChips } from './ui/SuggestionChips';
 import type { Currency, DebtDirection, DebtRecord, ExpenseRecord, PaymentSource } from '../types';
 
 interface DebtsPanelProps {
@@ -72,64 +73,6 @@ function formatDebtDate(iso: string): string {
     return iso;
   }
 }
-
-interface ConfirmState {
-  isOpen: boolean;
-  title: string;
-  message: string;
-  confirmLabel: string;
-  onConfirm: () => void;
-}
-
-const ConfirmDialog: React.FC<{ state: ConfirmState | null; onClose: () => void }> = ({
-  state,
-  onClose,
-}) => {
-  if (!state || !state.isOpen) return null;
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-sm bg-white rounded-3xl shadow-xl p-4.5 space-y-3.5 animate-in zoom-in-95 font-sans border border-slate-100"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center shrink-0">
-            <TriangleAlert className="w-4 h-4 text-rose-500" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h3 className="text-sm font-bold text-slate-900">{state.title}</h3>
-            <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{state.message}</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onClose}
-            className="py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 text-xs font-semibold cursor-pointer hover:bg-slate-100 transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              state.onConfirm();
-              onClose();
-            }}
-            className="py-2 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer hover:bg-rose-700 transition-colors"
-          >
-            {state.confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-};
 
 const NewDebtForm: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
   const [counterparty, setCounterparty] = useState('');
@@ -216,14 +159,8 @@ const NewDebtForm: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
             value={counterparty}
             onChange={(e) => setCounterparty(e.target.value)}
             placeholder="Person Name"
-            list="pulse-counterparties-panel"
             className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500"
           />
-          <datalist id="pulse-counterparties-panel">
-            {suggestions.map((s) => (
-              <option key={s} value={s} />
-            ))}
-          </datalist>
         </div>
         <input
           type="number"
@@ -235,6 +172,7 @@ const NewDebtForm: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
           className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-mono text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500"
         />
       </div>
+      <SuggestionChips options={suggestions} value={counterparty} onSelect={setCounterparty} />
 
       <div>
         <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
@@ -937,543 +875,533 @@ export const DebtsPanel: React.FC<DebtsPanelProps> = ({ isOpen, onClose, initial
 
   if (!isOpen) return null;
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-5 bg-slate-900/40 backdrop-blur-xs animate-in fade-in"
-      onClick={onClose}
-    >
+  return (
+    <Overlay onClose={onClose} label="Debts and running ledgers" className="max-w-lg flex flex-col overflow-hidden p-0 space-y-0">
       <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
-
-      <div
-        className="w-full max-w-lg max-h-[85vh] flex flex-col bg-white border border-slate-200/90 rounded-3xl shadow-xl overflow-hidden font-sans my-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-4.5 pt-3.5 pb-2.5 border-b border-slate-100 shrink-0 bg-white">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center">
-              <HandCoins className="w-4 h-4 text-indigo-600" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">Debts & Running Ledgers</h2>
-              <p className="text-[10px] text-slate-400">Continuous balance tracking by person</p>
-            </div>
+      <div className="flex items-center justify-between px-4.5 pt-3.5 pb-2.5 border-b border-slate-100 shrink-0 bg-white">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center">
+            <HandCoins className="w-4 h-4 text-indigo-600" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Debts & Running Ledgers</h2>
+            <p className="text-[10px] text-slate-400">Continuous balance tracking by person</p>
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
-        <div className="px-4.5 pt-3 shrink-0">
-          <div className="p-3.5 rounded-2xl bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 border border-slate-200/80 shadow-2xs flex items-center justify-between">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Net Position</p>
-              <p
-                className={cn(
-                  'text-xl font-mono font-extrabold mt-0.5',
-                  netBalance > 0 ? 'text-emerald-600' : netBalance < 0 ? 'text-rose-600' : 'text-slate-700'
-                )}
-              >
-                {netBalance > 0 ? '+' : ''}
-                {format(netBalance)}
-              </p>
-              <p className="text-[10px] text-slate-500 mt-0.5">
-                {netBalance > 0 ? 'Net Receivable (Owed to you)' : netBalance < 0 ? 'Net Payable (You owe)' : 'Balanced overall'}
-              </p>
+      <div className="hide-on-keyboard px-4.5 pt-3 shrink-0">
+        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 border border-slate-200/80 shadow-2xs flex items-center justify-between">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Net Position</p>
+            <p
+              className={cn(
+                'text-xl font-mono font-extrabold mt-0.5',
+                netBalance > 0 ? 'text-emerald-600' : netBalance < 0 ? 'text-rose-600' : 'text-slate-700'
+              )}
+            >
+              {netBalance > 0 ? '+' : ''}
+              {format(netBalance)}
+            </p>
+            <p className="text-[10px] text-slate-500 mt-0.5">
+              {netBalance > 0 ? 'Net Receivable (Owed to you)' : netBalance < 0 ? 'Net Payable (You owe)' : 'Balanced overall'}
+            </p>
+          </div>
+
+          <div className="space-y-1 text-right">
+            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200/60 text-emerald-700 text-xs font-mono font-bold">
+              <ArrowUpRight className="w-3 h-3 text-emerald-600" />
+              +{format(totalOwedToMe)}
             </div>
-
-            <div className="space-y-1 text-right">
-              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200/60 text-emerald-700 text-xs font-mono font-bold">
-                <ArrowUpRight className="w-3 h-3 text-emerald-600" />
-                +{format(totalOwedToMe)}
-              </div>
-              <br />
-              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200/60 text-rose-700 text-xs font-mono font-bold">
-                <ArrowDownLeft className="w-3 h-3 text-rose-600" />
-                -{format(totalIOwe)}
-              </div>
+            <br />
+            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200/60 text-rose-700 text-xs font-mono font-bold">
+              <ArrowDownLeft className="w-3 h-3 text-rose-600" />
+              -{format(totalIOwe)}
             </div>
           </div>
         </div>
+      </div>
 
-        <div className="px-4.5 pt-2.5 pb-2 flex items-center justify-between gap-2 shrink-0">
-          <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search person or note..."
-              className="w-full bg-slate-50 border border-slate-200/80 rounded-xl pl-7 pr-2.5 py-1 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowNewForm((prev) => !prev)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer transition-colors shadow-2xs shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{showNewForm ? 'Close' : 'New Entry'}</span>
-          </button>
+      <div className="px-4.5 pt-2.5 pb-2 flex items-center justify-between gap-2 shrink-0">
+        <div className="relative flex-1">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search person or note..."
+            className="w-full bg-slate-50 border border-slate-200/80 rounded-xl pl-7 pr-2.5 py-1 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500"
+          />
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-4.5 pb-4 space-y-2.5 touch-pan-y">
-          {showNewForm && (
-            <NewDebtForm
-              onSaved={() => {
-                setShowNewForm(false);
-              }}
-            />
-          )}
+        <button
+          type="button"
+          onClick={() => setShowNewForm((prev) => !prev)}
+          className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer transition-colors shadow-2xs shrink-0"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>{showNewForm ? 'Close' : 'New Entry'}</span>
+        </button>
+      </div>
 
-          {groups.length === 0 && (!Array.isArray(convexGroups) || convexGroups.length === 0) ? (
-            <div className="text-center py-10 px-4 rounded-2xl bg-slate-50/50 border border-slate-200/80 border-dashed space-y-1.5">
-              <Sparkles className="w-6 h-6 text-indigo-400 mx-auto" />
-              <p className="text-xs font-bold text-slate-700">All even!</p>
-              <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
-                No active balances. Tap "New Entry" above to add a transaction.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {groups.map((g) => {
-                const isExpanded = expandedKey === g.key;
-                const net = g.receivables - g.payables;
-                const isBusy = busyPerson === g.key;
-                const hasOpen = g.openDebts.length > 0;
-                const currentDirection =
-                  directionMap[g.key] ?? (net < 0 ? 'outflow' : 'inflow');
+      <div className="flex-1 min-h-0 overflow-y-auto px-4.5 pb-4 space-y-2.5 touch-pan-y">
+        {showNewForm && (
+          <NewDebtForm
+            onSaved={() => {
+              setShowNewForm(false);
+            }}
+          />
+        )}
 
-                const allPersonDebts = [...g.openDebts, ...g.resolvedDebts];
-                const personDebtIds = new Set(allPersonDebts.map((d) => d.id));
-                const personSourceExpenseIds = new Set(
-                  allPersonDebts
-                    .map((d) => d.sourceExpenseId)
-                    .filter((id): id is string => Boolean(id))
-                );
+        {groups.length === 0 && (!Array.isArray(convexGroups) || convexGroups.length === 0) ? (
+          <div className="text-center py-10 px-4 rounded-2xl bg-slate-50/50 border border-slate-200/80 border-dashed space-y-1.5">
+            <Sparkles className="w-6 h-6 text-indigo-400 mx-auto" />
+            <p className="text-xs font-bold text-slate-700">All even!</p>
+            <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
+              No active balances. Tap "New Entry" above to add a transaction.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {groups.map((g) => {
+              const isExpanded = expandedKey === g.key;
+              const net = g.receivables - g.payables;
+              const isBusy = busyPerson === g.key;
+              const hasOpen = g.openDebts.length > 0;
+              const currentDirection =
+                directionMap[g.key] ?? (net < 0 ? 'outflow' : 'inflow');
 
-                const matchingExpenses = expenses.filter((e) => {
-                  if (e.deleted || e.isDebtOrigin) return false;
-                  if (personSourceExpenseIds.has(e.id)) return false;
+              const allPersonDebts = [...g.openDebts, ...g.resolvedDebts];
+              const personDebtIds = new Set(allPersonDebts.map((d) => d.id));
+              const personSourceExpenseIds = new Set(
+                allPersonDebts
+                  .map((d) => d.sourceExpenseId)
+                  .filter((id): id is string => Boolean(id))
+              );
 
-                  const itemLower = (e.itemName || '').trim().toLowerCase();
-                  if (itemLower.startsWith('bought by ')) return false;
+              const matchingExpenses = expenses.filter((e) => {
+                if (e.deleted || e.isDebtOrigin) return false;
+                if (personSourceExpenseIds.has(e.id)) return false;
 
-                  const isCounterEntry =
-                    Boolean(e.debtRelated) ||
-                    Boolean(e.walletNeutral) ||
-                    Boolean(e.isForgiveness) ||
-                    (e.category as string) === 'Offset' ||
-                    itemLower.includes('offset') ||
-                    itemLower.includes('repaid') ||
-                    itemLower.includes('repayment') ||
-                    itemLower.includes('payment to') ||
-                    itemLower.includes('forgiven');
+                const itemLower = (e.itemName || '').trim().toLowerCase();
+                if (itemLower.startsWith('bought by ')) return false;
 
-                  if (e.debtId && personDebtIds.has(e.debtId)) {
-                    return isCounterEntry;
+                const isCounterEntry =
+                  Boolean(e.debtRelated) ||
+                  Boolean(e.walletNeutral) ||
+                  Boolean(e.isForgiveness) ||
+                  (e.category as string) === 'Offset' ||
+                  itemLower.includes('offset') ||
+                  itemLower.includes('repaid') ||
+                  itemLower.includes('repayment') ||
+                  itemLower.includes('payment to') ||
+                  itemLower.includes('forgiven');
+
+                if (e.debtId && personDebtIds.has(e.debtId)) {
+                  return isCounterEntry;
+                }
+
+                if (e.itemName) {
+                  const nameLower = g.name.toLowerCase();
+                  if (isCounterEntry && itemLower.includes(nameLower)) {
+                    return true;
                   }
+                }
+                return false;
+              });
 
-                  if (e.itemName) {
-                    const nameLower = g.name.toLowerCase();
-                    if (isCounterEntry && itemLower.includes(nameLower)) {
-                      return true;
-                    }
-                  }
-                  return false;
-                });
+              const feedItems: FeedItem[] = [
+                ...g.openDebts.map((d) => ({
+                  id: `debt-${d.id}`,
+                  type: 'debt' as const,
+                  data: d,
+                  timestamp: d.createdAt,
+                })),
+                ...g.resolvedDebts.map((d) => ({
+                  id: `debt-${d.id}`,
+                  type: 'debt' as const,
+                  data: d,
+                  timestamp: d.createdAt,
+                })),
+                ...matchingExpenses.map((e) => ({
+                  id: `exp-${e.id}`,
+                  type: 'expense' as const,
+                  data: e,
+                  timestamp: e.timestamp,
+                })),
+              ].sort(
+                (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+              );
 
-                const feedItems: FeedItem[] = [
-                  ...g.openDebts.map((d) => ({
-                    id: `debt-${d.id}`,
-                    type: 'debt' as const,
-                    data: d,
-                    timestamp: d.createdAt,
-                  })),
-                  ...g.resolvedDebts.map((d) => ({
-                    id: `debt-${d.id}`,
-                    type: 'debt' as const,
-                    data: d,
-                    timestamp: d.createdAt,
-                  })),
-                  ...matchingExpenses.map((e) => ({
-                    id: `exp-${e.id}`,
-                    type: 'expense' as const,
-                    data: e,
-                    timestamp: e.timestamp,
-                  })),
-                ].sort(
-                  (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-                );
+              const numEntries = feedItems.length;
+              const entryText = numEntries === 1 ? '1 entry' : `${numEntries} entries`;
 
-                const numEntries = feedItems.length;
-                const entryText = numEntries === 1 ? '1 entry' : `${numEntries} entries`;
-
-                return (
-                  <div
-                    key={g.key}
-                    ref={(el) => {
-                      cardRefs.current[g.key] = el;
-                    }}
-                    className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden shadow-2xs"
+              return (
+                <div
+                  key={g.key}
+                  ref={(el) => {
+                    cardRefs.current[g.key] = el;
+                  }}
+                  className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden shadow-2xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setExpandedKey(isExpanded ? null : g.key)}
+                    className="w-full flex items-center justify-between p-3 text-left cursor-pointer hover:bg-slate-50/60 transition-colors"
                   >
-                    <button
-                      type="button"
-                      onClick={() => setExpandedKey(isExpanded ? null : g.key)}
-                      className="w-full flex items-center justify-between p-3 text-left cursor-pointer hover:bg-slate-50/60 transition-colors"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
-                          <span className="text-xs font-bold text-indigo-700">
-                            {g.name.charAt(0).toUpperCase()}
-                          </span>
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-900 truncate">{g.name}</p>
-                          <p className="text-[10px] text-slate-400">
-                            {entryText} · {isExpanded ? 'Hide details' : 'Expand details'}
-                          </p>
-                        </div>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
+                        <span className="text-xs font-bold text-indigo-700">
+                          {g.name.charAt(0).toUpperCase()}
+                        </span>
                       </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">{g.name}</p>
+                        <p className="text-[10px] text-slate-400">
+                          {entryText} · {isExpanded ? 'Hide details' : 'Expand details'}
+                        </p>
+                      </div>
+                    </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <div className="text-right">
-                          <p
-                            className={cn(
-                              'text-xs font-mono font-bold',
-                              net > 0 ? 'text-emerald-600' : net < 0 ? 'text-rose-600' : 'text-slate-400'
-                            )}
-                          >
-                            {net === 0 ? 'Balanced' : `${net > 0 ? '+' : '−'}${format(Math.abs(net))}`}
-                          </p>
-                          <p className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
-                            {net > 0 ? 'owes you' : net < 0 ? 'you owe' : 'settled'}
-                          </p>
-                        </div>
-                        <ChevronDown
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="text-right">
+                        <p
                           className={cn(
-                            'w-3.5 h-3.5 text-slate-400 transition-transform duration-200',
-                            isExpanded && 'rotate-180'
+                            'text-xs font-mono font-bold',
+                            net > 0 ? 'text-emerald-600' : net < 0 ? 'text-rose-600' : 'text-slate-400'
                           )}
-                        />
+                        >
+                          {net === 0 ? 'Balanced' : `${net > 0 ? '+' : '−'}${format(Math.abs(net))}`}
+                        </p>
+                        <p className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                          {net > 0 ? 'owes you' : net < 0 ? 'you owe' : 'settled'}
+                        </p>
                       </div>
-                    </button>
-
-                    {isExpanded && (
-                      <div className="px-3 pb-3 pt-1.5 space-y-2.5 border-t border-slate-100 bg-slate-50/40">
-                        {hasOpen && (
-                          <SettlementControls
-                            groupName={g.name}
-                            amount={amountMap[g.key] ?? ''}
-                            onAmountChange={(v) =>
-                              setAmountMap((prev) => ({ ...prev, [g.key]: v }))
-                            }
-                            direction={currentDirection}
-                            onDirectionChange={(d) =>
-                              setDirectionMap((prev) => ({ ...prev, [g.key]: d }))
-                            }
-                            disabled={isBusy}
-                            onMethod={(method) => applyFlow(g, currentDirection, method)}
-                            onForgive={() => handleForgive(g)}
-                            canForgive={g.receivables + g.payables > 0}
-                          />
+                      <ChevronDown
+                        className={cn(
+                          'w-3.5 h-3.5 text-slate-400 transition-transform duration-200',
+                          isExpanded && 'rotate-180'
                         )}
+                      />
+                    </div>
+                  </button>
 
-                        <div className="space-y-1.5">
-                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-0.5">
-                            Transaction Feed
-                          </p>
-                          {feedItems.map((item) => {
-                            if (item.type === 'debt') {
-                              return (
-                                <LedgerItemRow
-                                  key={item.id}
-                                  debt={item.data}
-                                  onDelete={handleDeleteDebt}
-                                  onReopen={handleReopenDebt}
-                                />
-                              );
-                            }
+                  {isExpanded && (
+                    <div className="px-3 pb-3 pt-1.5 space-y-2.5 border-t border-slate-100 bg-slate-50/40">
+                      {hasOpen && (
+                        <SettlementControls
+                          groupName={g.name}
+                          amount={amountMap[g.key] ?? ''}
+                          onAmountChange={(v) =>
+                            setAmountMap((prev) => ({ ...prev, [g.key]: v }))
+                          }
+                          direction={currentDirection}
+                          onDirectionChange={(d) =>
+                            setDirectionMap((prev) => ({ ...prev, [g.key]: d }))
+                          }
+                          disabled={isBusy}
+                          onMethod={(method) => applyFlow(g, currentDirection, method)}
+                          onForgive={() => handleForgive(g)}
+                          canForgive={g.receivables + g.payables > 0}
+                        />
+                      )}
+
+                      <div className="space-y-1.5">
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-0.5">
+                          Transaction Feed
+                        </p>
+                        {feedItems.map((item) => {
+                          if (item.type === 'debt') {
                             return (
-                              <SettlementExpenseRow
+                              <LedgerItemRow
                                 key={item.id}
-                                expense={item.data}
-                                onDelete={handleDeleteExpense}
+                                debt={item.data}
+                                onDelete={handleDeleteDebt}
+                                onReopen={handleReopenDebt}
                               />
                             );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-
-              {Array.isArray(convexGroups) && convexGroups.length > 0 && (
-                <div className={cn('space-y-2', groups.length > 0 && 'pt-2 border-t border-slate-200/80')}>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    Shared Trip & Group Balances (Divvy)
-                  </p>
-                  {convexGroups.map((cg: any) => {
-                    const groupKey = `group:${cg._id}`;
-                    const isGroupExpanded = expandedKey === groupKey;
-                    const grpCurrency = (cg.currency || 'ALL').toUpperCase() as Currency;
-                    const netALL = cg.myNetBalanceALL ?? cg.netBalanceALL ?? cg.netBalance ?? 0;
-                    const netGroup =
-                      typeof cg.myNetBalanceGroup === 'number'
-                        ? cg.myNetBalanceGroup
-                        : convertFromALL(netALL, grpCurrency);
-
-                    const details = groupDetailsById.get(cg._id);
-                    const selfMember = details
-                      ? findSelfMember(details.members, user?.id ?? null, displayNames)
-                      : null;
-                    const memberNameById = new Map<string, string>(
-                      (details?.members ?? []).map((m) => [m._id, m.name])
-                    );
-
-                    const recentGroupFeed = details
-                      ? [
-                          ...details.expenses.map((exp) => ({
-                            id: `exp-${exp._id}`,
-                            kind: 'expense' as const,
-                            timestamp: exp.timestamp,
-                            data: exp,
-                          })),
-                          ...details.settlements.map((set) => ({
-                            id: `set-${set._id}`,
-                            kind: 'settlement' as const,
-                            timestamp: set.timestamp,
-                            data: set,
-                          })),
-                        ]
-                          .sort((a, b) => b.timestamp - a.timestamp)
-                          .slice(0, 15)
-                      : [];
-
-                    return (
-                      <div
-                        key={cg._id}
-                        ref={(el) => {
-                          cardRefs.current[groupKey] = el;
-                        }}
-                        className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden shadow-2xs"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setExpandedKey(isGroupExpanded ? null : groupKey)}
-                          className="w-full p-3 flex items-center justify-between text-left cursor-pointer hover:bg-slate-50/60 transition-colors"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200/60 flex items-center justify-center text-xs font-bold shrink-0">
-                              👥
-                            </div>
-                            <div className="min-w-0">
-                              <h4 className="font-bold text-slate-900 text-xs truncate">{cg.name}</h4>
-                              <p className="text-[10px] text-slate-400 font-mono">
-                                {cg.memberCount ?? details?.members.length ?? 0} members · {grpCurrency}
-                                {recentGroupFeed.length > 0 && ` · ${recentGroupFeed.length} recent`}
-                                {' · '}
-                                {isGroupExpanded ? 'Hide details' : 'Expand details'}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <div className="text-right">
-                              <p
-                                className={cn(
-                                  'text-xs font-mono font-bold',
-                                  netGroup > 0
-                                    ? 'text-emerald-600'
-                                    : netGroup < 0
-                                      ? 'text-rose-600'
-                                      : 'text-slate-400'
-                                )}
-                              >
-                                {netGroup === 0
-                                  ? 'Settled'
-                                  : `${netGroup > 0 ? '+' : '−'}${formatCurrency(Math.abs(netGroup), grpCurrency)}`}
-                              </p>
-                              {grpCurrency !== 'ALL' && netALL !== 0 && (
-                                <p className="text-[9px] font-mono text-slate-400">
-                                  ≈ {format(Math.abs(netALL))}
-                                </p>
-                              )}
-                            </div>
-                            <ChevronDown
-                              className={cn(
-                                'w-3.5 h-3.5 text-slate-400 transition-transform duration-200',
-                                isGroupExpanded && 'rotate-180'
-                              )}
+                          }
+                          return (
+                            <SettlementExpenseRow
+                              key={item.id}
+                              expense={item.data}
+                              onDelete={handleDeleteExpense}
                             />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {Array.isArray(convexGroups) && convexGroups.length > 0 && (
+              <div className={cn('space-y-2', groups.length > 0 && 'pt-2 border-t border-slate-200/80')}>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Shared Trip & Group Balances (Divvy)
+                </p>
+                {convexGroups.map((cg: any) => {
+                  const groupKey = `group:${cg._id}`;
+                  const isGroupExpanded = expandedKey === groupKey;
+                  const grpCurrency = (cg.currency || 'ALL').toUpperCase() as Currency;
+                  const netALL = cg.myNetBalanceALL ?? cg.netBalanceALL ?? cg.netBalance ?? 0;
+                  const netGroup =
+                    typeof cg.myNetBalanceGroup === 'number'
+                      ? cg.myNetBalanceGroup
+                      : convertFromALL(netALL, grpCurrency);
+
+                  const details = groupDetailsById.get(cg._id);
+                  const selfMember = details
+                    ? findSelfMember(details.members, user?.id ?? null, displayNames)
+                    : null;
+                  const memberNameById = new Map<string, string>(
+                    (details?.members ?? []).map((m) => [m._id, m.name])
+                  );
+
+                  const recentGroupFeed = details
+                    ? [
+                        ...details.expenses.map((exp) => ({
+                          id: `exp-${exp._id}`,
+                          kind: 'expense' as const,
+                          timestamp: exp.timestamp,
+                          data: exp,
+                        })),
+                        ...details.settlements.map((set) => ({
+                          id: `set-${set._id}`,
+                          kind: 'settlement' as const,
+                          timestamp: set.timestamp,
+                          data: set,
+                        })),
+                      ]
+                        .sort((a, b) => b.timestamp - a.timestamp)
+                        .slice(0, 15)
+                    : [];
+
+                  return (
+                    <div
+                      key={cg._id}
+                      ref={(el) => {
+                        cardRefs.current[groupKey] = el;
+                      }}
+                      className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden shadow-2xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setExpandedKey(isGroupExpanded ? null : groupKey)}
+                        className="w-full p-3 flex items-center justify-between text-left cursor-pointer hover:bg-slate-50/60 transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200/60 flex items-center justify-center text-xs font-bold shrink-0">
+                            👥
                           </div>
-                        </button>
-
-                        {isGroupExpanded && (
-                          <div className="px-3 pb-3 pt-1.5 space-y-1.5 border-t border-slate-100 bg-slate-50/40">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-0.5">
-                              Recent Group Transactions
+                          <div className="min-w-0">
+                            <h4 className="font-bold text-slate-900 text-xs truncate">{cg.name}</h4>
+                            <p className="text-[10px] text-slate-400 font-mono">
+                              {cg.memberCount ?? details?.members.length ?? 0} members · {grpCurrency}
+                              {recentGroupFeed.length > 0 && ` · ${recentGroupFeed.length} recent`}
+                              {' · '}
+                              {isGroupExpanded ? 'Hide details' : 'Expand details'}
                             </p>
-                            {recentGroupFeed.length === 0 ? (
-                              <p className="text-[11px] text-slate-400 italic py-2">
-                                {details ? 'No transactions in this group yet.' : 'Loading group transactions…'}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="text-right">
+                            <p
+                              className={cn(
+                                'text-xs font-mono font-bold',
+                                netGroup > 0
+                                  ? 'text-emerald-600'
+                                  : netGroup < 0
+                                    ? 'text-rose-600'
+                                    : 'text-slate-400'
+                              )}
+                            >
+                              {netGroup === 0
+                                ? 'Settled'
+                                : `${netGroup > 0 ? '+' : '−'}${formatCurrency(Math.abs(netGroup), grpCurrency)}`}
+                            </p>
+                            {grpCurrency !== 'ALL' && netALL !== 0 && (
+                              <p className="text-[9px] font-mono text-slate-400">
+                                ≈ {format(Math.abs(netALL))}
                               </p>
-                            ) : (
-                              <div className="space-y-1.5">
-                                {recentGroupFeed.map((item) => {
-                                  if (item.kind === 'settlement') {
-                                    const set = item.data;
-                                    const fromName = memberNameById.get(set.fromMemberId) ?? 'Someone';
-                                    const toName = memberNameById.get(set.toMemberId) ?? 'Someone';
-                                    const youSent = selfMember && set.fromMemberId === selfMember._id;
-                                    const youRec = selfMember && set.toMemberId === selfMember._id;
-                                    const nativeAmt = set.amount ?? set.amountALL;
-                                    const setCur = (set.currency || grpCurrency) as Currency;
+                            )}
+                          </div>
+                          <ChevronDown
+                            className={cn(
+                              'w-3.5 h-3.5 text-slate-400 transition-transform duration-200',
+                              isGroupExpanded && 'rotate-180'
+                            )}
+                          />
+                        </div>
+                      </button>
 
-                                    return (
-                                      <div
-                                        key={item.id}
-                                        className="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 flex items-center justify-between gap-2.5"
-                                      >
-                                        <div className="min-w-0">
-                                          <div className="flex items-center gap-1.5">
-                                            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/60 flex items-center gap-1">
-                                              <ArrowRightLeft className="w-2.5 h-2.5" />
-                                              Settlement
-                                            </span>
-                                          </div>
-                                          <p className="text-xs text-slate-700 font-medium mt-1 truncate">
-                                            {fromName} paid {toName}
-                                          </p>
-                                          <p className="text-[10px] text-slate-400 mt-0.5">
-                                            {formatDebtDate(new Date(set.timestamp).toISOString())}
-                                            {set.paidWith && ` · ${set.paidWith}`}
-                                          </p>
-                                        </div>
-                                        <div className="text-right shrink-0">
-                                          <p
-                                            className={cn(
-                                              'text-xs font-mono font-bold',
-                                              youRec ? 'text-emerald-600' : youSent ? 'text-rose-600' : 'text-slate-700'
-                                            )}
-                                          >
-                                            {formatCurrency(nativeAmt, setCur)}
-                                          </p>
-                                          {setCur !== 'ALL' && (
-                                            <p className="text-[9px] font-mono text-slate-400">
-                                              ≈ {format(set.amountALL)}
-                                            </p>
-                                          )}
-                                        </div>
-                                      </div>
-                                    );
-                                  }
-
-                                  const exp = item.data;
-                                  const expCur = (exp.currency || grpCurrency) as Currency;
-                                  const payers = Array.isArray(exp.payers) && exp.payers.length > 0 ? exp.payers : null;
-                                  const myPaidALL = payers
-                                    ? payers
-                                        .filter((p) => selfMember && p.memberId === selfMember._id)
-                                        .reduce((s, p) => s + p.amountALL, 0)
-                                    : selfMember && exp.paidByMemberId === selfMember._id
-                                      ? exp.amountInALL
-                                      : 0;
-                                  const mySplit = selfMember
-                                    ? exp.splits.find((s) => s.memberId === selfMember._id)
-                                    : undefined;
-                                  const myShareALL = mySplit ? mySplit.amountALL : 0;
-                                  const netEffectALL = myPaidALL - myShareALL;
-                                  const payerSummary = payers && payers.length > 1
-                                    ? payers
-                                        .filter((p) => p.amountALL > 0)
-                                        .map((p) => memberNameById.get(p.memberId) ?? 'Someone')
-                                        .join(' & ')
-                                    : memberNameById.get(exp.paidByMemberId) ?? 'Someone';
+                      {isGroupExpanded && (
+                        <div className="px-3 pb-3 pt-1.5 space-y-1.5 border-t border-slate-100 bg-slate-50/40">
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-0.5">
+                            Recent Group Transactions
+                          </p>
+                          {recentGroupFeed.length === 0 ? (
+                            <p className="text-[11px] text-slate-400 italic py-2">
+                              {details ? 'No transactions in this group yet.' : 'Loading group transactions…'}
+                            </p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {recentGroupFeed.map((item) => {
+                                if (item.kind === 'settlement') {
+                                  const set = item.data;
+                                  const fromName = memberNameById.get(set.fromMemberId) ?? 'Someone';
+                                  const toName = memberNameById.get(set.toMemberId) ?? 'Someone';
+                                  const youSent = selfMember && set.fromMemberId === selfMember._id;
+                                  const youRec = selfMember && set.toMemberId === selfMember._id;
+                                  const nativeAmt = set.amount ?? set.amountALL;
+                                  const setCur = (set.currency || grpCurrency) as Currency;
 
                                   return (
                                     <div
                                       key={item.id}
-                                      className="p-2.5 rounded-xl border border-slate-200/80 bg-white shadow-2xs flex items-center justify-between gap-2.5"
+                                      className="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 flex items-center justify-between gap-2.5"
                                     >
                                       <div className="min-w-0">
-                                        <div className="flex items-center gap-1.5 flex-wrap">
-                                          <span
-                                            className={cn(
-                                              'text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md flex items-center gap-1',
-                                              netEffectALL > 0.5
-                                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
-                                                : netEffectALL < -0.5
-                                                  ? 'bg-rose-50 text-rose-700 border border-rose-200/60'
-                                                  : 'bg-slate-100 text-slate-600'
-                                            )}
-                                          >
-                                            {netEffectALL > 0.5 ? (
-                                              <>
-                                                <ArrowUpRight className="w-2.5 h-2.5 text-emerald-600" />
-                                                You lent
-                                              </>
-                                            ) : netEffectALL < -0.5 ? (
-                                              <>
-                                                <ArrowDownLeft className="w-2.5 h-2.5 text-rose-600" />
-                                                Your share
-                                              </>
-                                            ) : (
-                                              'Even'
-                                            )}
+                                        <div className="flex items-center gap-1.5">
+                                          <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/60 flex items-center gap-1">
+                                            <ArrowRightLeft className="w-2.5 h-2.5" />
+                                            Settlement
                                           </span>
-                                          {exp.category && (
-                                            <span className="text-[9px] text-slate-400 font-semibold">
-                                              {exp.category}
-                                            </span>
-                                          )}
                                         </div>
-                                        <p className="text-xs text-slate-800 font-semibold mt-1 truncate">
-                                          {exp.title}
+                                        <p className="text-xs text-slate-700 font-medium mt-1 truncate">
+                                          {fromName} paid {toName}
                                         </p>
-                                        <p className="text-[10px] text-slate-400 mt-0.5 truncate">
-                                          Paid by {payerSummary} · {formatDebtDate(new Date(exp.timestamp).toISOString())}
+                                        <p className="text-[10px] text-slate-400 mt-0.5">
+                                          {formatDebtDate(new Date(set.timestamp).toISOString())}
+                                          {set.paidWith && ` · ${set.paidWith}`}
                                         </p>
                                       </div>
-
                                       <div className="text-right shrink-0">
-                                        <p className="text-xs font-mono font-bold text-slate-900">
-                                          {formatCurrency(exp.amount, expCur)}
+                                        <p
+                                          className={cn(
+                                            'text-xs font-mono font-bold',
+                                            youRec ? 'text-emerald-600' : youSent ? 'text-rose-600' : 'text-slate-700'
+                                          )}
+                                        >
+                                          {formatCurrency(nativeAmt, setCur)}
                                         </p>
-                                        {Math.abs(netEffectALL) > 0.5 && (
-                                          <p
-                                            className={cn(
-                                              'text-[9px] font-mono font-bold',
-                                              netEffectALL > 0 ? 'text-emerald-600' : 'text-rose-600'
-                                            )}
-                                          >
-                                            {netEffectALL > 0 ? '+' : '−'}
-                                            {format(Math.abs(netEffectALL))}
+                                        {setCur !== 'ALL' && (
+                                          <p className="text-[9px] font-mono text-slate-400">
+                                            ≈ {format(set.amountALL)}
                                           </p>
                                         )}
                                       </div>
                                     </div>
                                   );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+                                }
+
+                                const exp = item.data;
+                                const expCur = (exp.currency || grpCurrency) as Currency;
+                                const payers = Array.isArray(exp.payers) && exp.payers.length > 0 ? exp.payers : null;
+                                const myPaidALL = payers
+                                  ? payers
+                                      .filter((p) => selfMember && p.memberId === selfMember._id)
+                                      .reduce((s, p) => s + p.amountALL, 0)
+                                  : selfMember && exp.paidByMemberId === selfMember._id
+                                    ? exp.amountInALL
+                                    : 0;
+                                const mySplit = selfMember
+                                  ? exp.splits.find((s) => s.memberId === selfMember._id)
+                                  : undefined;
+                                const myShareALL = mySplit ? mySplit.amountALL : 0;
+                                const netEffectALL = myPaidALL - myShareALL;
+                                const payerSummary = payers && payers.length > 1
+                                  ? payers
+                                      .filter((p) => p.amountALL > 0)
+                                      .map((p) => memberNameById.get(p.memberId) ?? 'Someone')
+                                      .join(' & ')
+                                  : memberNameById.get(exp.paidByMemberId) ?? 'Someone';
+
+                                return (
+                                  <div
+                                    key={item.id}
+                                    className="p-2.5 rounded-xl border border-slate-200/80 bg-white shadow-2xs flex items-center justify-between gap-2.5"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span
+                                          className={cn(
+                                            'text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md flex items-center gap-1',
+                                            netEffectALL > 0.5
+                                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
+                                              : netEffectALL < -0.5
+                                                ? 'bg-rose-50 text-rose-700 border border-rose-200/60'
+                                                : 'bg-slate-100 text-slate-600'
+                                          )}
+                                        >
+                                          {netEffectALL > 0.5 ? (
+                                            <>
+                                              <ArrowUpRight className="w-2.5 h-2.5 text-emerald-600" />
+                                              You lent
+                                            </>
+                                          ) : netEffectALL < -0.5 ? (
+                                            <>
+                                              <ArrowDownLeft className="w-2.5 h-2.5 text-rose-600" />
+                                              Your share
+                                            </>
+                                          ) : (
+                                            'Even'
+                                          )}
+                                        </span>
+                                        {exp.category && (
+                                          <span className="text-[9px] text-slate-400 font-semibold">
+                                            {exp.category}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p className="text-xs text-slate-800 font-semibold mt-1 truncate">
+                                        {exp.title}
+                                      </p>
+                                      <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+                                        Paid by {payerSummary} · {formatDebtDate(new Date(exp.timestamp).toISOString())}
+                                      </p>
+                                    </div>
+
+                                    <div className="text-right shrink-0">
+                                      <p className="text-xs font-mono font-bold text-slate-900">
+                                        {formatCurrency(exp.amount, expCur)}
+                                      </p>
+                                      {Math.abs(netEffectALL) > 0.5 && (
+                                        <p
+                                          className={cn(
+                                            'text-[9px] font-mono font-bold',
+                                            netEffectALL > 0 ? 'text-emerald-600' : 'text-rose-600'
+                                          )}
+                                        >
+                                          {netEffectALL > 0 ? '+' : '−'}
+                                          {format(Math.abs(netEffectALL))}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
-    </div>,
-    document.body
+    </Overlay>
   );
 };

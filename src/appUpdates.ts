@@ -18,10 +18,9 @@ function isSafeToReload(): boolean {
   if (document.querySelector('.fixed.inset-0, [role="dialog"], [aria-modal="true"]')) return false;
 
   // Tabs stay mounted while hidden, so a filled field only counts if it is on
-  // screen, was typed into, or is marked as part of an unsaved entry. Dates are
-  // always pre-filled, so they say nothing about whether an entry is under way.
+  // screen, was typed into, or is marked as part of an unsaved entry.
   const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-    'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="date"]), textarea',
+    'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea',
   );
   return !Array.from(fields).some(
     (field) =>

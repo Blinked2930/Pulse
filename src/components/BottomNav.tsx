@@ -20,7 +20,7 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
 export const BottomNav: React.FC<BottomNavProps> = ({ active, onChange }) => {
     return (
         <div
-            className="fixed inset-x-0 z-20 mx-auto max-w-md px-4 pointer-events-none"
+            className="hide-on-keyboard fixed inset-x-0 z-20 mx-auto max-w-md px-4 pointer-events-none"
             style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
         >
             <nav className="pointer-events-auto rounded-3xl border border-slate-200 bg-white/90 backdrop-blur-xl shadow-lg shadow-slate-200/50">

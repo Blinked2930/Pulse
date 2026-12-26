@@ -6,6 +6,7 @@ import { useExpenses } from '../hooks/useExpenses';
 import { useTransfers } from '../hooks/useTransfers';
 import { useBudgetCycle } from '../hooks/useBudgetCycle';
 import { useCurrency } from '../hooks/useCurrency';
+import { Overlay } from './ui/Overlay';
 import { cn } from '../utils/cn';
 import {
   classifyExpense,
@@ -307,107 +308,99 @@ export const AuditPanel: React.FC<AuditPanelProps> = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl p-5 space-y-4 select-text"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-slate-900">📊 Audit</h3>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleCopy}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors cursor-pointer text-xs font-semibold"
-            >
-              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copied ? 'Copied!' : 'Copy report'}
-            </button>
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+    <Overlay onClose={onClose} label="Audit" className="max-w-md select-text">
+      <div className="flex items-center justify-between">
+        <h3 className="text-base font-bold text-slate-900">📊 Audit</h3>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleCopy}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors cursor-pointer text-xs font-semibold"
+          >
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? 'Copied!' : 'Copy report'}
+          </button>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-
-        {cycle && stats ? (
-          <>
-            <div>
-              <SectionTitle>Free to spend (Remaining)</SectionTitle>
-              <Row label="Wallet total" value={format(stats.walletTotal)} hint="Bank + cash + aux accounts, from your logged entries" />
-              <Row label="− Unpaid big expenses" value={format(stats.unpaidBig)} hint="Rent/bills planned but not yet logged as paid" />
-              <Row label="− You owe" value={format(stats.payablesALL)} hint="Open debts you will have to pay" />
-              <Row label="− Stashes held back" value={format(stats.totalEarmarked)} hint={`Travel ${format(stats.travelStashHeld)} · Savings ${format(stats.savingsHeld)} · Invest ${format(stats.investmentsHeld)} · Sharing ${format(stats.sharingHeld)}`} />
-              <Row label="= Free to spend" value={format(stats.freeToSpend)} bold />
-              <Row label="+ Consumed so far" value={format(stats.consumed)} hint="Regular + no-wallet spending (incl. Divvy shares) + forgiven debts" />
-              <Row label="= Cycle budget" value={format(stats.cycleBudget)} bold hint="Free to spend + spent. Drives your daily allowance" />
-            </div>
-
-            <div>
-              <SectionTitle>Wallet view</SectionTitle>
-              <Row label="Bank (estimated)" value={format(stats.estimatedBankBalance)} />
-              <Row label="Cash (estimated)" value={format(stats.estimatedCashBalance)} />
-              {stats.auxAccountsTotal !== 0 && (
-                <Row label="Auxiliary accounts" value={format(stats.auxAccountsTotal)} />
-              )}
-              <Row label="= Wallet total" value={format(stats.walletTotal)} bold />
-              <Row label="Stashes (inside wallet)" value={format(stats.totalEarmarked)} hint={`Travel ${format(stats.travelStashBalance)} · Savings ${format(stats.savingsBalance)} · Invest ${format(stats.investmentsBalance)} · Sharing ${format(stats.sharingBalance)}`} />
-              <Row label="+ Owed to you" value={format(stats.receivablesALL)} />
-              <Row label="- You owe" value={format(stats.payablesALL)} color="text-rose-600" />
-              <Row label="= Net worth" value={format(stats.netWorthALL)} bold />
-            </div>
-
-            <div>
-              <SectionTitle>Buckets (this cycle)</SectionTitle>
-              <Row label={`Regular spending (${regularSpend.length})`} value={format(sumBudget(regularSpend))} hint="Counted at budget impact (split bills use your share)" />
-              <Row label={`Refunds (${refunds.length})`} value={format(sumBudget(refunds))} hint="Negative entries that reduce spending" />
-              <Row label={`Forgiven debts (${buckets.forgiveness.length})`} value={format(sumBudget(buckets.forgiveness))} hint="Written off — counts as spending" />
-              <Row label={`Big expenses (${buckets.big.length})`} value={format(sumBudget(buckets.big))} hint="Rent etc. logged via Log Big Expense" />
-              <Row label={`Travel (${buckets.travel.length})`} value={format(sumBudget(buckets.travel))} hint="Paid from the Travel stash" />
-              <Row label={`Savings (${buckets.savings.length})`} value={format(sumBudget(buckets.savings))} hint="Paid from the Savings stash" />
-              <Row label={`Investments (${buckets.investments.length})`} value={format(sumBudget(buckets.investments))} hint="Paid from the Investments stash" />
-              <Row label={`Sharing (${buckets.sharing.length})`} value={format(sumBudget(buckets.sharing))} hint="Paid from the Sharing stash" />
-              <Row label={`Reconciliations (${buckets.reconciliation.length})`} value={format(sumOut(buckets.reconciliation))} hint="Wallet corrections only. Negative = money added" />
-              <Row label={`Loan origins (${buckets.debtOrigin.length})`} value={format(sumOut(buckets.debtOrigin))} hint="Money lent (+) or borrowed (−)" />
-              <Row label={`Loan settlements (${buckets.debtSettlement.length})`} value={format(sumOut(buckets.debtSettlement))} hint="Repayments — not spending" />
-              <Row label={`Spent without wallet movement (${buckets.noWalletSpending.length})`} value={format(sumBudget(buckets.noWalletSpending))} hint="Written-off loans, Divvy shares, things others paid for. Counts as spending" />
-            </div>
-
-            {rollup.expensesYouPaid.length +
-              rollup.yourSharesOfOthersExpenses.length +
-              rollup.settlementsOut.length +
-              rollup.settlementsIn.length > 0 && (
-              <div>
-                <SectionTitle>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Users className="w-3 h-3" />
-                    Shared activity (Divvy)
-                  </span>
-                </SectionTitle>
-                <Row label={`Group expenses you paid (${rollup.expensesYouPaid.length})`} value={format(rollup.totalExpensesYouPaidALL)} hint="Folded into Regular spending and Wallet" />
-                <Row label={`Your share of group expenses paid by others (${rollup.yourSharesOfOthersExpenses.length})`} value={format(rollup.totalYourSharesALL)} hint="Folded into Spent without wallet movement" />
-                <Row label={`Settlements you paid (${rollup.settlementsOut.length})`} value={format(rollup.totalSettlementsOutALL)} hint="Counts in Loan settlements" />
-                <Row label={`Settlements you received (${rollup.settlementsIn.length})`} value={format(rollup.totalSettlementsInALL)} hint="Negative in Loan settlements" />
-              </div>
-            )}
-
-            <div>
-              <SectionTitle>Identity checks</SectionTitle>
-              <Row label="Consumed = regular + no-wallet + forgiven?" value={checkText(consumedIdentity)} hint="Includes Divvy shares; should always be zero" />
-              <Row label="Big spent = big bucket?" value={checkText(bigIdentity)} hint="Should always be zero" />
-              <Row label="Travel spent = travel bucket?" value={checkText(travelIdentity)} hint="Should always be zero" />
-              <Row label="Savings / Invest / Sharing = buckets?" value={checkText(stashesIdentity)} hint="All stash drawdowns match" />
-              <Row label="Wallet = start + stipend + aux − wallet entries?" value={checkText(walletIdentity)} hint="Recomputed independently including aux accounts & Divvy" />
-            </div>
-          </>
-        ) : (
-          <p className="text-xs text-slate-500">No cycle set up yet.</p>
-        )}
       </div>
-    </div>
+
+      {cycle && stats ? (
+        <>
+          <div>
+            <SectionTitle>Free to spend (Remaining)</SectionTitle>
+            <Row label="Wallet total" value={format(stats.walletTotal)} hint="Bank + cash + aux accounts, from your logged entries" />
+            <Row label="− Unpaid big expenses" value={format(stats.unpaidBig)} hint="Rent/bills planned but not yet logged as paid" />
+            <Row label="− You owe" value={format(stats.payablesALL)} hint="Open debts you will have to pay" />
+            <Row label="− Stashes held back" value={format(stats.totalEarmarked)} hint={`Travel ${format(stats.travelStashHeld)} · Savings ${format(stats.savingsHeld)} · Invest ${format(stats.investmentsHeld)} · Sharing ${format(stats.sharingHeld)}`} />
+            <Row label="= Free to spend" value={format(stats.freeToSpend)} bold />
+            <Row label="+ Consumed so far" value={format(stats.consumed)} hint="Regular + no-wallet spending (incl. Divvy shares) + forgiven debts" />
+            <Row label="= Cycle budget" value={format(stats.cycleBudget)} bold hint="Free to spend + spent. Drives your daily allowance" />
+          </div>
+
+          <div>
+            <SectionTitle>Wallet view</SectionTitle>
+            <Row label="Bank (estimated)" value={format(stats.estimatedBankBalance)} />
+            <Row label="Cash (estimated)" value={format(stats.estimatedCashBalance)} />
+            {stats.auxAccountsTotal !== 0 && (
+              <Row label="Auxiliary accounts" value={format(stats.auxAccountsTotal)} />
+            )}
+            <Row label="= Wallet total" value={format(stats.walletTotal)} bold />
+            <Row label="Stashes (inside wallet)" value={format(stats.totalEarmarked)} hint={`Travel ${format(stats.travelStashBalance)} · Savings ${format(stats.savingsBalance)} · Invest ${format(stats.investmentsBalance)} · Sharing ${format(stats.sharingBalance)}`} />
+            <Row label="+ Owed to you" value={format(stats.receivablesALL)} />
+            <Row label="- You owe" value={format(stats.payablesALL)} color="text-rose-600" />
+            <Row label="= Net worth" value={format(stats.netWorthALL)} bold />
+          </div>
+
+          <div>
+            <SectionTitle>Buckets (this cycle)</SectionTitle>
+            <Row label={`Regular spending (${regularSpend.length})`} value={format(sumBudget(regularSpend))} hint="Counted at budget impact (split bills use your share)" />
+            <Row label={`Refunds (${refunds.length})`} value={format(sumBudget(refunds))} hint="Negative entries that reduce spending" />
+            <Row label={`Forgiven debts (${buckets.forgiveness.length})`} value={format(sumBudget(buckets.forgiveness))} hint="Written off — counts as spending" />
+            <Row label={`Big expenses (${buckets.big.length})`} value={format(sumBudget(buckets.big))} hint="Rent etc. logged via Log Big Expense" />
+            <Row label={`Travel (${buckets.travel.length})`} value={format(sumBudget(buckets.travel))} hint="Paid from the Travel stash" />
+            <Row label={`Savings (${buckets.savings.length})`} value={format(sumBudget(buckets.savings))} hint="Paid from the Savings stash" />
+            <Row label={`Investments (${buckets.investments.length})`} value={format(sumBudget(buckets.investments))} hint="Paid from the Investments stash" />
+            <Row label={`Sharing (${buckets.sharing.length})`} value={format(sumBudget(buckets.sharing))} hint="Paid from the Sharing stash" />
+            <Row label={`Reconciliations (${buckets.reconciliation.length})`} value={format(sumOut(buckets.reconciliation))} hint="Wallet corrections only. Negative = money added" />
+            <Row label={`Loan origins (${buckets.debtOrigin.length})`} value={format(sumOut(buckets.debtOrigin))} hint="Money lent (+) or borrowed (−)" />
+            <Row label={`Loan settlements (${buckets.debtSettlement.length})`} value={format(sumOut(buckets.debtSettlement))} hint="Repayments — not spending" />
+            <Row label={`Spent without wallet movement (${buckets.noWalletSpending.length})`} value={format(sumBudget(buckets.noWalletSpending))} hint="Written-off loans, Divvy shares, things others paid for. Counts as spending" />
+          </div>
+
+          {rollup.expensesYouPaid.length +
+            rollup.yourSharesOfOthersExpenses.length +
+            rollup.settlementsOut.length +
+            rollup.settlementsIn.length > 0 && (
+            <div>
+              <SectionTitle>
+                <span className="inline-flex items-center gap-1.5">
+                  <Users className="w-3 h-3" />
+                  Shared activity (Divvy)
+                </span>
+              </SectionTitle>
+              <Row label={`Group expenses you paid (${rollup.expensesYouPaid.length})`} value={format(rollup.totalExpensesYouPaidALL)} hint="Folded into Regular spending and Wallet" />
+              <Row label={`Your share of group expenses paid by others (${rollup.yourSharesOfOthersExpenses.length})`} value={format(rollup.totalYourSharesALL)} hint="Folded into Spent without wallet movement" />
+              <Row label={`Settlements you paid (${rollup.settlementsOut.length})`} value={format(rollup.totalSettlementsOutALL)} hint="Counts in Loan settlements" />
+              <Row label={`Settlements you received (${rollup.settlementsIn.length})`} value={format(rollup.totalSettlementsInALL)} hint="Negative in Loan settlements" />
+            </div>
+          )}
+
+          <div>
+            <SectionTitle>Identity checks</SectionTitle>
+            <Row label="Consumed = regular + no-wallet + forgiven?" value={checkText(consumedIdentity)} hint="Includes Divvy shares; should always be zero" />
+            <Row label="Big spent = big bucket?" value={checkText(bigIdentity)} hint="Should always be zero" />
+            <Row label="Travel spent = travel bucket?" value={checkText(travelIdentity)} hint="Should always be zero" />
+            <Row label="Savings / Invest / Sharing = buckets?" value={checkText(stashesIdentity)} hint="All stash drawdowns match" />
+            <Row label="Wallet = start + stipend + aux − wallet entries?" value={checkText(walletIdentity)} hint="Recomputed independently including aux accounts & Divvy" />
+          </div>
+        </>
+      ) : (
+        <p className="text-xs text-slate-500">No cycle set up yet.</p>
+      )}
+    </Overlay>
   );
 };
