@@ -728,6 +728,7 @@ const CustomAccountsManager: React.FC<{
                 <input
                   type="number"
                   step="any"
+                  data-saved
                   key={acc.nativeBalance}
                   defaultValue={acc.nativeBalance}
                   onBlur={(e) => handleUpdateBalance(acc.id, e.target.value)}

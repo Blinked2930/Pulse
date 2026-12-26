@@ -216,6 +216,7 @@ export const SettingsView: React.FC = () => {
                                     inputMode="decimal"
                                     step="any"
                                     aria-label={`1 ${code} in lek`}
+                                    data-saved
                                     defaultValue={rates[code]}
                                     onChange={(e) => saveRates({ ...rates, [code]: Number(e.target.value) })}
                                     className="w-20 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-right font-mono text-sm focus:outline-none focus:border-emerald-500"

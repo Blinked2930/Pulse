@@ -19,12 +19,15 @@ function isSafeToReload(): boolean {
 
   // Tabs stay mounted while hidden, so a filled field only counts if it is on
   // screen, was typed into, or is marked as part of an unsaved entry.
+  // Fields marked data-saved show stored values and save themselves, so they only
+  // count while being edited. Otherwise one of them would hold updates back forever.
   const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
     'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea',
   );
   return !Array.from(fields).some(
     (field) =>
       field.value !== '' &&
+      (!('saved' in field.dataset) || field === document.activeElement) &&
       (field.offsetParent !== null || editedFields.has(field) || 'draft' in field.dataset),
   );
 }
