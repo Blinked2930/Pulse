@@ -30,7 +30,7 @@ import {
   TriangleAlert,
   Handshake,
   Calculator,
-  ChevronsUpDown,
+  User,
   UserCheck,
   PiggyBank,
   TrendingUp,
@@ -66,6 +66,9 @@ import { useBudgetCycle } from '../hooks/useBudgetCycle';
 import { useCurrency } from '../hooks/useCurrency';
 import { convertToALL, convertFromALL, formatCurrency, evaluateAmountExpression } from '../utils/currency';
 import { dateToNoonISO, toDateInputValue } from '../utils/budget';
+import { DatePicker } from './ui/DatePicker';
+import { Select } from './ui/Select';
+import { SuggestionChips } from './ui/SuggestionChips';
 import { CATEGORY_CONFIG, categoryToFundingBucket, isStashCategory, normalizeCategory } from '../utils/categoryConfig';
 import { getDefaultBucketForDate, resolveBucketForDate } from '../utils/bucketRules';
 import { findSelfMember } from '../utils/divvyBridge';
@@ -157,121 +160,6 @@ function buildSuggestions(
     .sort((a, b) => (b.count !== a.count ? b.count - a.count : b.latestMs - a.latestMs))
     .slice(0, 6);
 }
-
-const SuggestionChips: React.FC<{
-  options: string[];
-  value: string;
-  onSelect: (value: string) => void;
-}> = ({ options, value, onSelect }) => {
-  const q = value.trim().toLowerCase();
-  const filtered = options
-    .filter((opt) => {
-      const lower = opt.toLowerCase();
-      return q ? lower.includes(q) && lower !== q : true;
-    })
-    .slice(0, 6);
-
-  if (filtered.length === 0) return null;
-
-  return (
-    <div className="flex flex-wrap gap-1.5 mt-2">
-      {filtered.map((opt) => (
-        <button
-          key={opt}
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => onSelect(opt)}
-          className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer transition-colors"
-        >
-          {opt}
-        </button>
-      ))}
-    </div>
-  );
-};
-
-const StyledSelect: React.FC<{
-  value: string;
-  onChange: (value: string) => void;
-  placeholder: string;
-  options: Array<{ value: string; label: string; emoji?: string }>;
-}> = ({ value, onChange, placeholder, options }) => {
-  const [open, setOpen] = useState(false);
-  const selected = options.find((o) => o.value === value);
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-left flex items-center justify-between hover:border-slate-300 transition-colors cursor-pointer"
-      >
-        <span className={cn('truncate', selected ? 'text-slate-900 font-semibold' : 'text-slate-400')}>
-          {selected
-            ? `${selected.emoji ? selected.emoji + ' ' : ''}${selected.label}`
-            : placeholder}
-        </span>
-        <ChevronsUpDown className="w-4 h-4 text-slate-400 shrink-0 ml-2" />
-      </button>
-
-      {open && (
-        <div
-          onClick={() => setOpen(false)}
-          className="fixed inset-0 z-[160] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xs bg-white rounded-3xl border border-slate-200 shadow-2xl p-4 space-y-2 font-sans"
-          >
-            <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-2 mb-2">
-              {placeholder}
-            </h4>
-            <div className="space-y-1 max-h-60 overflow-y-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  onChange('');
-                  setOpen(false);
-                }}
-                className={cn(
-                  'w-full text-left px-4 py-3 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center justify-between',
-                  !value
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
-                )}
-              >
-                <span>{placeholder}</span>
-                {!value && <Check className="w-4 h-4 text-emerald-600" />}
-              </button>
-              {options.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => {
-                    onChange(opt.value);
-                    setOpen(false);
-                  }}
-                  className={cn(
-                    'w-full text-left px-4 py-3 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center justify-between',
-                    value === opt.value
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
-                  )}
-                >
-                  <span>
-                    {opt.emoji && <span className="mr-1.5">{opt.emoji}</span>}
-                    {opt.label}
-                  </span>
-                  {value === opt.value && <Check className="w-4 h-4 text-emerald-600" />}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-    </>
-  );
-};
 
 export const QuickEntryView: React.FC = () => {
   const { expenses } = useExpenses();
@@ -1000,11 +888,19 @@ export const QuickEntryView: React.FC = () => {
 
   const spentThisCycle = stats?.spent ?? 0;
 
-  const groupOptions = convexGroups.map((g: any) => ({
-    value: g._id as string,
-    label: g.name as string,
-    emoji: '👥',
-  }));
+  const groupOptions = [
+    { value: '', label: 'Personal only' },
+    ...convexGroups.map((g: any) => ({
+      value: g._id as string,
+      label: g.name as string,
+      icon: <Users className="w-4 h-4 text-emerald-600" />,
+    })),
+  ];
+  const memberOption = (name: string) => ({
+    value: name,
+    label: name,
+    icon: <User className="w-4 h-4 text-slate-400" />,
+  });
 
   return (
     <div className="w-full max-w-md mx-auto px-4 py-4 space-y-6 font-sans">
@@ -1422,13 +1318,13 @@ export const QuickEntryView: React.FC = () => {
                         <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
                           Mirror to Divvy Group (Optional)
                         </span>
-                        <StyledSelect
+                        <Select
                           value={splitSyncGroupId}
                           onChange={(val) => {
                             setSplitSyncGroupId(val);
                             setFriendName('');
                           }}
-                          placeholder="— Personal Only —"
+                          label="Divvy group"
                           options={groupOptions}
                         />
                       </div>
@@ -1445,15 +1341,12 @@ export const QuickEntryView: React.FC = () => {
                       </span>
 
                       {splitSyncGroupId && splitGroupMembers.length > 0 ? (
-                        <StyledSelect
+                        <Select
                           value={friendName}
                           onChange={setFriendName}
-                          placeholder="Select Group Member"
-                          options={splitGroupMembers.map((m: string) => ({
-                            value: m,
-                            label: m,
-                            emoji: '👤',
-                          }))}
+                          label="Group member"
+                          placeholder="Select group member"
+                          options={splitGroupMembers.map(memberOption)}
                         />
                       ) : (
                         <>
@@ -1524,7 +1417,7 @@ export const QuickEntryView: React.FC = () => {
                       <div className="p-3 rounded-2xl bg-white border border-slate-200 text-[11px] text-slate-700 space-y-1 font-sans shadow-2xs">
                         <div className="flex justify-between items-center">
                           <span className="text-slate-500 font-medium">Total Paid ({payMethod}):</span>
-                          <span className="font-mono font-bold text-slate-900">{format(parsedAmount)}</span>
+                          <span className="font-mono font-bold text-slate-900">{formatCurrency(parsedAmount, defaultAppCurrency)}</span>
                         </div>
                         <div className="flex justify-between items-center text-slate-700">
                           <span className="font-medium">Owed by {friendName || 'Friend'} (Debt Created):</span>
@@ -1617,7 +1510,7 @@ export const QuickEntryView: React.FC = () => {
                   <div className="p-3 rounded-2xl bg-white border border-slate-200 text-[11px] text-slate-700 space-y-1 font-sans">
                     <div className="flex justify-between items-center text-slate-500">
                       <span>Total Payer Bill:</span>
-                      <span className="font-mono font-bold">{format(parsedAmount)}</span>
+                      <span className="font-mono font-bold">{formatCurrency(parsedAmount, defaultAppCurrency)}</span>
                     </div>
                     <div className="flex justify-between items-center text-slate-700">
                       <span>Debt Owed to {payerName || 'Payer'}:</span>
@@ -1649,19 +1542,14 @@ export const QuickEntryView: React.FC = () => {
                     Today
                   </button>
                 )}
-                <input
-                  type="date"
+                <DatePicker
+                  label="Date"
                   value={dateOverride ?? todayStr}
                   max={todayStr}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setDateOverride(v && v !== todayStr ? v : null);
-                  }}
+                  onChange={(day) => setDateOverride(day !== todayStr ? day : null)}
                   className={cn(
-                    'bg-slate-50 border rounded-xl px-2 py-1 text-[11px] font-mono focus:outline-none focus:bg-white',
-                    dateOverride
-                      ? 'border-amber-400 text-amber-700 font-bold'
-                      : 'border-slate-200 text-slate-600'
+                    'w-auto px-2.5 py-1.5 text-[11px]',
+                    dateOverride ? 'border-amber-400 text-amber-700 font-bold' : 'text-slate-600'
                   )}
                 />
               </div>
@@ -1710,13 +1598,13 @@ export const QuickEntryView: React.FC = () => {
                 <span className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1 mb-1.5">
                   Record in Divvy Group (Optional)
                 </span>
-                <StyledSelect
+                <Select
                   value={lendSyncGroupId}
                   onChange={(val) => {
                     setLendSyncGroupId(val);
                     setLendPerson('');
                   }}
-                  placeholder="— Personal Only —"
+                  label="Divvy group"
                   options={groupOptions}
                 />
               </div>
@@ -1733,15 +1621,12 @@ export const QuickEntryView: React.FC = () => {
               </span>
 
               {lendSyncGroupId && lendGroupMembers.length > 0 ? (
-                <StyledSelect
+                <Select
                   value={lendPerson}
                   onChange={setLendPerson}
-                  placeholder="Select Group Member"
-                  options={lendGroupMembers.map((m: string) => ({
-                    value: m,
-                    label: m,
-                    emoji: '👤',
-                  }))}
+                  label="Group member"
+                  placeholder="Select group member"
+                  options={lendGroupMembers.map(memberOption)}
                 />
               ) : (
                 <>

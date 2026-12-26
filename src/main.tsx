@@ -7,6 +7,7 @@ import { ClerkProvider, SignInButton, useAuth } from '@clerk/clerk-react'
 import './index.css'
 import App from './App.tsx'
 import { startAppUpdates } from './appUpdates'
+import { startViewportTracking } from './viewport'
 import { SyncManager } from './components/SyncManager'
 import { LegacyClaimer } from './components/LegacyClaimer'
 import { LockScreen } from './components/LockScreen'
@@ -14,6 +15,7 @@ import InstallPrompt from './components/InstallPrompt'
 import { useLock } from './hooks/useLock'
 
 startAppUpdates()
+startViewportTracking()
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
 const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;

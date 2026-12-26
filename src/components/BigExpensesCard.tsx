@@ -6,6 +6,7 @@ import { saveBudgetCycle } from '../db';
 import { useCurrency } from '../hooks/useCurrency';
 import { classifyExpense, budgetImpactOf, cycleStartMs } from '../utils/budget';
 import { cn } from '../utils/cn';
+import { Overlay } from './ui/Overlay';
 import { LogBigExpenseModal } from './LogBigExpenseModal';
 
 interface BigExpensesCardProps {
@@ -35,66 +36,58 @@ const SetPlannedRentModal: React.FC<{
     };
 
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 animate-in fade-in font-sans"
-            onClick={onClose}
-        >
-            <div
-                className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-2xl p-5 space-y-4"
-                onClick={(e) => e.stopPropagation()}
-            >
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center">
-                            <Landmark className="w-4 h-4 text-purple-600" />
-                        </div>
-                        <div>
-                            <h3 className="text-sm font-bold text-slate-900">Planned Rent & Big Expenses</h3>
-                            <p className="text-[10px] text-slate-400">Total budgeted for rent and fixed bills this cycle</p>
-                        </div>
+        <Overlay onClose={onClose} label="Planned rent and big expenses">
+            <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center">
+                        <Landmark className="w-4 h-4 text-purple-600" />
                     </div>
-                    <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                        <X className="w-4 h-4" />
-                    </button>
+                    <div>
+                        <h3 className="text-sm font-bold text-slate-900">Planned Rent & Big Expenses</h3>
+                        <p className="text-[10px] text-slate-400">Total budgeted for rent and fixed bills this cycle</p>
+                    </div>
                 </div>
-
-                <div className="space-y-1.5">
-                    <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                        Amount (Lek)
-                    </label>
-                    <input
-                        type="number"
-                        inputMode="decimal"
-                        value={amountStr}
-                        onChange={(e) => setAmountStr(e.target.value)}
-                        placeholder="e.g. 25000"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono text-slate-900 focus:outline-none focus:border-purple-500 focus:bg-white"
-                        autoFocus
-                    />
-                    <p className="text-[11px] text-slate-500 leading-relaxed pt-1">
-                        This amount is held back from your daily budget allowance so your allowance won't overcount before you pay rent, and won't drop by -25,000 on rent day.
-                    </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 pt-2">
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        type="button"
-                        onClick={handleSave}
-                        disabled={isSaving}
-                        className="py-2.5 rounded-2xl bg-purple-600 text-white text-xs font-bold hover:bg-purple-700 cursor-pointer disabled:opacity-50"
-                    >
-                        {isSaving ? 'Saving…' : 'Save Plan'}
-                    </button>
-                </div>
+                <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                    <X className="w-4 h-4" />
+                </button>
             </div>
-        </div>
+
+            <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                    Amount (Lek)
+                </label>
+                <input
+                    type="number"
+                    inputMode="decimal"
+                    value={amountStr}
+                    onChange={(e) => setAmountStr(e.target.value)}
+                    placeholder="e.g. 25000"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono text-slate-900 focus:outline-none focus:border-purple-500 focus:bg-white"
+                    autoFocus
+                />
+                <p className="text-[11px] text-slate-500 leading-relaxed pt-1">
+                    This amount is held back from your daily budget allowance so your allowance won't overcount before you pay rent, and won't drop by -25,000 on rent day.
+                </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-2">
+                <button
+                    type="button"
+                    onClick={onClose}
+                    className="py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                    Cancel
+                </button>
+                <button
+                    type="button"
+                    onClick={handleSave}
+                    disabled={isSaving}
+                    className="py-2.5 rounded-2xl bg-purple-600 text-white text-xs font-bold hover:bg-purple-700 cursor-pointer disabled:opacity-50"
+                >
+                    {isSaving ? 'Saving…' : 'Save Plan'}
+                </button>
+            </div>
+        </Overlay>
     );
 };
 

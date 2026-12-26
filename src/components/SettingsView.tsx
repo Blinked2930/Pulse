@@ -6,21 +6,12 @@ import { downloadFile } from '../utils/export';
 import { useLock } from '../hooks/useLock';
 import { DEFAULT_EXCHANGE_RATES, type Currency, type ExchangeRates } from '../types';
 import { cn } from '../utils/cn';
+import { CURRENCIES, withDefaultRates } from '../utils/currency';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 
 import { SignInButton, UserButton, useAuth, useUser } from '@clerk/clerk-react';
 
 const clerkEnabled = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
-
-const CURRENCIES: { code: Currency; symbol: string; label: string }[] = [
-  { code: 'ALL', symbol: 'L', label: 'Albanian Lekë' },
-  { code: 'EUR', symbol: '€', label: 'Euro' },
-  { code: 'USD', symbol: '$', label: 'US Dollar' },
-  { code: 'GBP', symbol: '£', label: 'British Pound' },
-  { code: 'CHF', symbol: 'CHF', label: 'Swiss Franc' },
-  { code: 'CAD', symbol: 'CA$', label: 'Canadian Dollar' },
-  { code: 'AUD', symbol: 'A$', label: 'Australian Dollar' },
-  { code: 'JPY', symbol: '¥', label: 'Japanese Yen' },
-];
 
 const ClerkAccountSection: React.FC = () => {
     const { isSignedIn, user } = useUser();
@@ -74,21 +65,17 @@ const ClerkAccountSection: React.FC = () => {
 export const SettingsView: React.FC = () => {
     const { lock } = useLock();
     const [toast, setToast] = useState<string | null>(null);
-    const [rates, setRates] = useState<ExchangeRates>(DEFAULT_EXCHANGE_RATES);
+    const [rates, setRates] = useState<ExchangeRates>(() => {
+        try {
+            return withDefaultRates(JSON.parse(localStorage.getItem('pulse:rates') ?? '{}'));
+        } catch {
+            return DEFAULT_EXCHANGE_RATES;
+        }
+    });
     const [defaultCurrency, setDefaultCurrency] = useState<Currency>('ALL');
+    const [isWipeOpen, setIsWipeOpen] = useState(false);
 
     useEffect(() => {
-        const savedRates = localStorage.getItem('pulse:rates');
-        if (savedRates) {
-            try {
-                setRates(JSON.parse(savedRates));
-            } catch {
-                setRates(DEFAULT_EXCHANGE_RATES);
-            }
-        } else {
-            setRates(DEFAULT_EXCHANGE_RATES);
-        }
-
         const savedCurrency = localStorage.getItem('pulse:currency') as Currency;
         if (savedCurrency) setDefaultCurrency(savedCurrency);
     }, []);
@@ -127,13 +114,22 @@ export const SettingsView: React.FC = () => {
     };
 
     const handleWipe = async () => {
-        if (!window.confirm('Are you absolutely sure? This will delete all local data. Make sure you exported first!')) return;
         await db.delete();
         window.location.reload();
     };
 
     return (
         <div className="w-full max-w-md mx-auto px-4 py-4 space-y-6 font-sans">
+            <ConfirmDialog
+                state={{
+                    isOpen: isWipeOpen,
+                    title: 'Delete all local data?',
+                    message: 'This removes everything stored on this device. Export a backup first if you need one.',
+                    confirmLabel: 'Delete everything',
+                    onConfirm: () => void handleWipe(),
+                }}
+                onClose={() => setIsWipeOpen(false)}
+            />
             {toast && (
                 <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white px-4 py-2 rounded-2xl shadow-xl flex items-center gap-2 text-xs font-semibold animate-in fade-in slide-in-from-top-2">
                     <CheckCircle2 className="w-4 h-4" /> {toast}
@@ -217,30 +213,23 @@ export const SettingsView: React.FC = () => {
             <section className="space-y-2">
                 <h3 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">Exchange Rates (Fallback)</h3>
                 <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
-                    <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-slate-700">1 EUR =</span>
-                        <div className="flex items-center gap-2">
-                            <input
-                                type="number"
-                                value={rates.EUR}
-                                onChange={(e) => saveRates({ ...rates, EUR: Number(e.target.value) })}
-                                className="w-20 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-right font-mono text-sm focus:outline-none focus:border-emerald-500"
-                            />
-                            <span className="text-xs text-slate-500 font-mono">ALL</span>
+                    {CURRENCIES.filter((c) => c.code !== 'ALL').map(({ code }) => (
+                        <div key={code} className="flex items-center justify-between">
+                            <span className="text-sm font-medium text-slate-700">1 {code} =</span>
+                            <div className="flex items-center gap-2">
+                                <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    step="any"
+                                    aria-label={`1 ${code} in lek`}
+                                    defaultValue={rates[code]}
+                                    onChange={(e) => saveRates({ ...rates, [code]: Number(e.target.value) })}
+                                    className="w-20 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-right font-mono text-sm focus:outline-none focus:border-emerald-500"
+                                />
+                                <span className="text-xs text-slate-500 font-mono">ALL</span>
+                            </div>
                         </div>
-                    </div>
-                    <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-slate-700">1 USD =</span>
-                        <div className="flex items-center gap-2">
-                            <input
-                                type="number"
-                                value={rates.USD}
-                                onChange={(e) => saveRates({ ...rates, USD: Number(e.target.value) })}
-                                className="w-20 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-right font-mono text-sm focus:outline-none focus:border-emerald-500"
-                            />
-                            <span className="text-xs text-slate-500 font-mono">ALL</span>
-                        </div>
-                    </div>
+                    ))}
                 </div>
             </section>
 
@@ -262,7 +251,7 @@ export const SettingsView: React.FC = () => {
             <section className="space-y-2">
                 <h3 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">Danger Zone</h3>
                 <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                    <button onClick={handleWipe} className="w-full flex items-center gap-3 p-4 hover:bg-rose-50 transition-colors cursor-pointer text-left">
+                    <button onClick={() => setIsWipeOpen(true)} className="w-full flex items-center gap-3 p-4 hover:bg-rose-50 transition-colors cursor-pointer text-left">
                         <div className="w-8 h-8 rounded-xl bg-rose-50 flex items-center justify-center shrink-0">
                             <Trash2 className="w-4 h-4 text-rose-600" />
                         </div>

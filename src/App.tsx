@@ -16,23 +16,6 @@ export function App() {
     }
   }, [tab]);
 
-  // Snap outer viewport back to (0, 0) whenever iOS keyboard closes
-  useEffect(() => {
-    const resetViewportScroll = () => {
-      window.scrollTo(0, 0);
-      document.documentElement.scrollTop = 0;
-      document.body.scrollTop = 0;
-    };
-
-    window.addEventListener('focusout', resetViewportScroll);
-    window.visualViewport?.addEventListener('resize', resetViewportScroll);
-
-    return () => {
-      window.removeEventListener('focusout', resetViewportScroll);
-      window.visualViewport?.removeEventListener('resize', resetViewportScroll);
-    };
-  }, []);
-
   return (
     <div className="h-full bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-emerald-500/20 selection:text-emerald-900 overflow-hidden">
       <main

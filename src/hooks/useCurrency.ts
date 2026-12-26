@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import type { Currency, ExchangeRates } from '../types';
 import { DEFAULT_EXCHANGE_RATES } from '../types';
-import { formatCurrency as baseFormat } from '../utils/currency';
+import { formatCurrency as baseFormat, withDefaultRates } from '../utils/currency';
 
 export function useCurrency() {
     const [currency, setCurrency] = useState<Currency>(() => {
@@ -12,7 +12,7 @@ export function useCurrency() {
     
     const [rates, setRates] = useState<ExchangeRates>(() => {
         const saved = localStorage.getItem('pulse:rates');
-        return saved ? JSON.parse(saved) : DEFAULT_EXCHANGE_RATES;
+        return saved ? withDefaultRates(JSON.parse(saved)) : DEFAULT_EXCHANGE_RATES;
     });
 
     useEffect(() => {
@@ -20,7 +20,7 @@ export function useCurrency() {
             const savedCurrency = localStorage.getItem('pulse:currency');
             const savedRates = localStorage.getItem('pulse:rates');
             if (savedCurrency) setCurrency(savedCurrency as Currency);
-            if (savedRates) setRates(JSON.parse(savedRates));
+            if (savedRates) setRates(withDefaultRates(JSON.parse(savedRates)));
         };
         window.addEventListener('pulse:currency-changed', handleChange);
         return () => window.removeEventListener('pulse:currency-changed', handleChange);
@@ -28,13 +28,8 @@ export function useCurrency() {
 
     const format = (amountInALL: number) => {
         // Convert the amount from ALL to the target currency
-        let converted = amountInALL;
-        if (currency === 'EUR') {
-            converted = amountInALL / rates.EUR;
-        } else if (currency === 'USD') {
-            converted = amountInALL / rates.USD;
-        }
-        
+        const converted = currency === 'ALL' ? amountInALL : amountInALL / (rates[currency] ?? 1);
+
         // Format with the correct symbol
         return baseFormat(converted, currency);
     };

@@ -1,6 +1,23 @@
 // src/utils/currency.ts
 import { type Currency, DEFAULT_EXCHANGE_RATES, type ExchangeRates } from '../types';
 
+export const CURRENCIES: { code: Currency; symbol: string; label: string }[] = [
+  { code: 'ALL', symbol: 'L', label: 'Albanian Lekë' },
+  { code: 'EUR', symbol: '€', label: 'Euro' },
+  { code: 'USD', symbol: '$', label: 'US Dollar' },
+  { code: 'GBP', symbol: '£', label: 'British Pound' },
+  { code: 'CHF', symbol: 'CHF', label: 'Swiss Franc' },
+  { code: 'CAD', symbol: 'CA$', label: 'Canadian Dollar' },
+  { code: 'AUD', symbol: 'A$', label: 'Australian Dollar' },
+  { code: 'JPY', symbol: '¥', label: 'Japanese Yen' },
+];
+
+/** Saved rates over the defaults, skipping blanks and zeros left by a half-typed rate. */
+export function withDefaultRates(saved: Partial<ExchangeRates>): ExchangeRates {
+  const valid = Object.entries(saved).filter(([, rate]) => Number(rate) > 0);
+  return { ...DEFAULT_EXCHANGE_RATES, ...Object.fromEntries(valid) } as ExchangeRates;
+}
+
 export function convertToALL(
   amount: number,
   currency: Currency,

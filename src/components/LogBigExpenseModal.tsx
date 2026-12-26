@@ -7,6 +7,8 @@ import type { Category } from '../types';
 import { dateToNoonISO, toDateInputValue } from '../utils/budget';
 import { convertToALL } from '../utils/currency';
 import { cn } from '../utils/cn';
+import { DatePicker } from './ui/DatePicker';
+import { Overlay } from './ui/Overlay';
 
 interface LogBigExpenseModalProps {
     isOpen: boolean;
@@ -95,176 +97,160 @@ export const LogBigExpenseModal: React.FC<LogBigExpenseModalProps> = ({
     };
 
     return (
-        <div
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
-            onClick={onClose}
-        >
-            <div
-                className="w-full max-w-sm bg-white rounded-3xl shadow-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto font-sans"
-                onClick={(e) => e.stopPropagation()}
-            >
-                <div className="flex items-center justify-between">
-                    <h3 className="text-base font-bold text-slate-900">Log Big Expense</h3>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
-                    >
-                        <X className="w-4 h-4" />
-                    </button>
-                </div>
+        <Overlay onClose={onClose} label="Log big expense">
+            <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-slate-900">Log Big Expense</h3>
+                <button
+                    type="button"
+                    onClick={onClose}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                >
+                    <X className="w-4 h-4" />
+                </button>
+            </div>
 
-                <div>
-                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                        Quick Select
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                        {BIG_EXPENSE_PRESETS.map((preset) => {
-                            const isSelected = label === preset.label;
-                            return (
-                                <button
-                                    key={preset.label}
-                                    type="button"
-                                    onClick={() => handlePresetSelect(preset.label, preset.category)}
-                                    className={cn(
-                                        'flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer',
-                                        isSelected
-                                            ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
-                                            : 'bg-white border-slate-200 text-slate-500 hover:text-slate-900 hover:border-slate-300'
-                                    )}
-                                >
-                                    {preset.icon}
-                                    {preset.label}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-
-                <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                        Custom Label
-                    </label>
-                    <input
-                        type="text"
-                        value={label}
-                        onChange={(e) => setLabel(e.target.value)}
-                        placeholder="e.g. Rent"
-                        className={inputClass + ' !font-sans'}
-                    />
-                </div>
-
-                <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                        Amount ({currency})
-                    </label>
-                    <input
-                        type="number"
-                        inputMode="decimal"
-                        step="any"
-                        value={amountStr}
-                        onChange={(e) => setAmountStr(e.target.value)}
-                        placeholder="0"
-                        className={inputClass}
-                    />
-                </div>
-
-                <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                        Paid With
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setPaidWith('Card')}
-                            className={cn(
-                                'flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer',
-                                paidWith === 'Card'
-                                    ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
-                                    : 'bg-white border-slate-200 text-slate-500 hover:text-slate-900 hover:border-slate-300'
-                            )}
-                        >
-                            <CreditCard className="w-3.5 h-3.5" />
-                            Card
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setPaidWith('Cash')}
-                            className={cn(
-                                'flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer',
-                                paidWith === 'Cash'
-                                    ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
-                                    : 'bg-white border-slate-200 text-slate-500 hover:text-slate-900 hover:border-slate-300'
-                            )}
-                        >
-                            <Banknote className="w-3.5 h-3.5" />
-                            Cash
-                        </button>
-                    </div>
-                </div>
-
-                <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                        Date
-                    </label>
-                    <div className="flex items-center gap-2">
-                        {dateOverride && (
+            <div>
+                <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                    Quick Select
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                    {BIG_EXPENSE_PRESETS.map((preset) => {
+                        const isSelected = label === preset.label;
+                        return (
                             <button
+                                key={preset.label}
                                 type="button"
-                                onClick={() => setDateOverride(null)}
-                                className="text-[11px] text-emerald-600 hover:underline cursor-pointer"
+                                onClick={() => handlePresetSelect(preset.label, preset.category)}
+                                className={cn(
+                                    'flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer',
+                                    isSelected
+                                        ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
+                                        : 'bg-white border-slate-200 text-slate-500 hover:text-slate-900 hover:border-slate-300'
+                                )}
                             >
-                                Today
+                                {preset.icon}
+                                {preset.label}
                             </button>
-                        )}
-                        <input
-                            type="date"
-                            value={dateOverride ?? todayStr}
-                            max={todayStr}
-                            onChange={(e) => {
-                                const v = e.target.value;
-                                setDateOverride(v && v !== todayStr ? v : null);
-                            }}
-                            className={cn(
-                                'w-full bg-slate-50 border rounded-xl px-2.5 py-2 text-xs font-mono focus:outline-none focus:bg-white',
-                                dateOverride
-                                    ? 'border-amber-400 text-amber-700'
-                                    : 'border-slate-200 text-slate-600'
-                            )}
-                        />
-                    </div>
+                        );
+                    })}
                 </div>
+            </div>
 
-                {overpaid && (
-                    <div className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
-                        <TriangleAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                        <span>
-                            This will put you {format(overpayAmount)} over your planned big expenses. That extra will come out of your remaining cycle budget.
-                        </span>
-                    </div>
-                )}
+            <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                    Custom Label
+                </label>
+                <input
+                    type="text"
+                    value={label}
+                    onChange={(e) => setLabel(e.target.value)}
+                    placeholder="e.g. Rent"
+                    className={inputClass + ' !font-sans'}
+                />
+            </div>
 
-                {error && <p className="text-xs text-rose-600 font-medium">{error}</p>}
+            <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                    Amount ({currency})
+                </label>
+                <input
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    value={amountStr}
+                    onChange={(e) => setAmountStr(e.target.value)}
+                    placeholder="0"
+                    className={inputClass}
+                />
+            </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-1">
+            <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                    Paid With
+                </label>
+                <div className="grid grid-cols-2 gap-2">
                     <button
                         type="button"
-                        onClick={onClose}
-                        className="py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold cursor-pointer hover:bg-slate-50 transition-colors"
+                        onClick={() => setPaidWith('Card')}
+                        className={cn(
+                            'flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer',
+                            paidWith === 'Card'
+                                ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
+                                : 'bg-white border-slate-200 text-slate-500 hover:text-slate-900 hover:border-slate-300'
+                        )}
                     >
-                        Cancel
+                        <CreditCard className="w-3.5 h-3.5" />
+                        Card
                     </button>
                     <button
                         type="button"
-                        onClick={handleSave}
-                        disabled={isSaving}
-                        className="py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-bold cursor-pointer hover:bg-emerald-700 transition-colors disabled:opacity-60 flex items-center justify-center gap-1.5"
+                        onClick={() => setPaidWith('Cash')}
+                        className={cn(
+                            'flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer',
+                            paidWith === 'Cash'
+                                ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
+                                : 'bg-white border-slate-200 text-slate-500 hover:text-slate-900 hover:border-slate-300'
+                        )}
                     >
-                        <Check className="w-3.5 h-3.5" />
-                        {isSaving ? 'Saving…' : 'Log it'}
+                        <Banknote className="w-3.5 h-3.5" />
+                        Cash
                     </button>
                 </div>
             </div>
-        </div>
+
+            <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                    Date
+                </label>
+                <div className="flex items-center gap-2">
+                    {dateOverride && (
+                        <button
+                            type="button"
+                            onClick={() => setDateOverride(null)}
+                            className="text-[11px] text-emerald-600 hover:underline cursor-pointer"
+                        >
+                            Today
+                        </button>
+                    )}
+                    <DatePicker
+                        label="Date"
+                        value={dateOverride ?? todayStr}
+                        max={todayStr}
+                        onChange={(day) => setDateOverride(day !== todayStr ? day : null)}
+                        className={cn(dateOverride && 'border-amber-400 text-amber-700')}
+                    />
+                </div>
+            </div>
+
+            {overpaid && (
+                <div className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                    <TriangleAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>
+                        This will put you {format(overpayAmount)} over your planned big expenses. That extra will come out of your remaining cycle budget.
+                    </span>
+                </div>
+            )}
+
+            {error && <p className="text-xs text-rose-600 font-medium">{error}</p>}
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                    type="button"
+                    onClick={onClose}
+                    className="py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold cursor-pointer hover:bg-slate-50 transition-colors"
+                >
+                    Cancel
+                </button>
+                <button
+                    type="button"
+                    onClick={handleSave}
+                    disabled={isSaving}
+                    className="py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-bold cursor-pointer hover:bg-emerald-700 transition-colors disabled:opacity-60 flex items-center justify-center gap-1.5"
+                >
+                    <Check className="w-3.5 h-3.5" />
+                    {isSaving ? 'Saving…' : 'Log it'}
+                </button>
+            </div>
+        </Overlay>
     );
 };
