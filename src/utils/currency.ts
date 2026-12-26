@@ -18,10 +18,31 @@ export function withDefaultRates(saved: Partial<ExchangeRates>): ExchangeRates {
   return { ...DEFAULT_EXCHANGE_RATES, ...Object.fromEntries(valid) } as ExchangeRates;
 }
 
+/** The rates set in Settings. Every conversion uses these unless told otherwise. */
+export function getSavedRates(): ExchangeRates {
+  try {
+    return withDefaultRates(JSON.parse(localStorage.getItem('pulse:rates') ?? '{}') ?? {});
+  } catch {
+    return DEFAULT_EXCHANGE_RATES;
+  }
+}
+
+/**
+ * Rates for editing something already logged: its own currency keeps the rate it was
+ * logged at, so correcting a name or date doesn't re-price it.
+ */
+export function ratesLoggedWith(
+  entry: { amount: number; amountInALL: number; currency: Currency },
+  current: ExchangeRates
+): ExchangeRates {
+  const rate = entry.amountInALL / entry.amount;
+  return Number.isFinite(rate) && rate > 0 ? { ...current, [entry.currency]: rate } : current;
+}
+
 export function convertToALL(
   amount: number,
   currency: Currency,
-  rates: ExchangeRates = DEFAULT_EXCHANGE_RATES
+  rates: ExchangeRates = getSavedRates()
 ): number {
   if (currency === 'ALL') return Math.round(amount);
   const rate = rates[currency] ?? 1;
@@ -31,7 +52,7 @@ export function convertToALL(
 export function convertToALLPrecise(
   amount: number,
   currency: Currency,
-  rates: ExchangeRates = DEFAULT_EXCHANGE_RATES
+  rates: ExchangeRates = getSavedRates()
 ): number {
   if (currency === 'ALL') return Math.round(amount * 100) / 100;
   const rate = rates[currency] ?? 1;
@@ -41,7 +62,7 @@ export function convertToALLPrecise(
 export function convertFromALL(
   amountALL: number,
   currency: Currency = 'ALL',
-  rates: ExchangeRates = DEFAULT_EXCHANGE_RATES
+  rates: ExchangeRates = getSavedRates()
 ): number {
   if (currency === 'ALL') return Math.round(amountALL);
   const rate = rates[currency] ?? 1;

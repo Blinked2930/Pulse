@@ -4,9 +4,9 @@ import { FileSpreadsheet, FileJson, Lock, CheckCircle2, Trash2, Cloud } from 'lu
 import { db, exportToCSV, exportToJSON } from '../db';
 import { downloadFile } from '../utils/export';
 import { useLock } from '../hooks/useLock';
-import { DEFAULT_EXCHANGE_RATES, type Currency, type ExchangeRates } from '../types';
+import { type Currency, type ExchangeRates } from '../types';
 import { cn } from '../utils/cn';
-import { CURRENCIES, withDefaultRates } from '../utils/currency';
+import { CURRENCIES, getSavedRates } from '../utils/currency';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 
 import { SignInButton, UserButton, useAuth, useUser } from '@clerk/clerk-react';
@@ -65,13 +65,7 @@ const ClerkAccountSection: React.FC = () => {
 export const SettingsView: React.FC = () => {
     const { lock } = useLock();
     const [toast, setToast] = useState<string | null>(null);
-    const [rates, setRates] = useState<ExchangeRates>(() => {
-        try {
-            return withDefaultRates(JSON.parse(localStorage.getItem('pulse:rates') ?? '{}'));
-        } catch {
-            return DEFAULT_EXCHANGE_RATES;
-        }
-    });
+    const [rates, setRates] = useState<ExchangeRates>(getSavedRates);
     const [defaultCurrency, setDefaultCurrency] = useState<Currency>('ALL');
     const [isWipeOpen, setIsWipeOpen] = useState(false);
 
@@ -211,7 +205,7 @@ export const SettingsView: React.FC = () => {
             </section>
 
             <section className="space-y-2">
-                <h3 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">Exchange Rates (Fallback)</h3>
+                <h3 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">Exchange Rates</h3>
                 <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
                     {CURRENCIES.filter((c) => c.code !== 'ALL').map(({ code }) => (
                         <div key={code} className="flex items-center justify-between">

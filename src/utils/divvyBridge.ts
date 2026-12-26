@@ -11,6 +11,7 @@ import {
   VENDORS,
   type VendorType,
 } from '../types';
+import { getSavedRates } from './currency';
 import { getWindowBucketForDate } from './bucketRules';
 import { toDateInputValue } from './budget';
 import { normalizeCategory, categoryToFundingBucket } from './categoryConfig';
@@ -157,6 +158,10 @@ function normalizeFoodType(raw?: string): FoodType | undefined {
   return FOOD_TYPES.find((f) => f.toLowerCase() === raw.trim().toLowerCase());
 }
 
+/**
+ * Repairs old records whose lek amount was never converted. Uses fixed rates, like the
+ * server's copy of this repair, so past entries don't move when rates are edited.
+ */
 function normalizeExpenseAmounts(
   exp: Omit<BridgeGroupExpense, 'groupId' | 'groupName'>,
   rates: ExchangeRates
@@ -244,11 +249,12 @@ interface RollupInput {
   customAccounts?: CustomAccount[];
   /** Date windows that send everything logged in them to a bucket. */
   bucketRules?: BucketAutoRule[];
+  /** For accounts paying in another currency. Logged amounts keep the rate they had. */
   rates?: ExchangeRates;
 }
 
 export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
-  const rates = input.rates ?? DEFAULT_EXCHANGE_RATES;
+  const rates = input.rates ?? getSavedRates();
   const result: BridgeCycleRollup = {
     expensesYouPaid: [],
     yourSharesOfExpenses: [],
@@ -316,7 +322,7 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
     for (const exp of details.expenses) {
       if (exp.timestamp < input.cycleStartMs) continue;
 
-      const normalized = normalizeExpenseAmounts(exp, rates);
+      const normalized = normalizeExpenseAmounts(exp, DEFAULT_EXCHANGE_RATES);
       const myPaidALL =
         Array.isArray(normalized.payers) && normalized.payers.length > 0
           ? normalized.payers
@@ -458,7 +464,7 @@ export function buildCycleRollup(input: RollupInput): BridgeCycleRollup {
     for (const set of details.settlements) {
       if (set.timestamp < input.cycleStartMs) continue;
 
-      const normalizedAmountALL = normalizeSettlementAmountALL(set, rates);
+      const normalizedAmountALL = normalizeSettlementAmountALL(set, DEFAULT_EXCHANGE_RATES);
       const source: 'Cash' | 'Card' = set.paidWith === 'Cash' ? 'Cash' : 'Card';
       const bucket = set.fundingBucket;
 

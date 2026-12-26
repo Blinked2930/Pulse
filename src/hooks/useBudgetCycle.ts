@@ -8,6 +8,7 @@ import { getCurrentBudgetCycle } from '../db';
 import { useExpenses } from './useExpenses';
 import { useTransfers } from './useTransfers';
 import { useDebts } from './useDebts';
+import { useCurrency } from './useCurrency';
 import { computeBudgetStats, parseLocalDate, snapshotFromGroups } from '../utils/budget';
 import { buildCycleRollup, type BridgeGroupDetails } from '../utils/divvyBridge';
 
@@ -16,6 +17,7 @@ export function useBudgetCycle() {
     const { expenses } = useExpenses();
     const { transfers } = useTransfers();
     const { openDebts } = useDebts();
+    const { rates } = useCurrency();
 
     const cycleResult = useLiveQuery(
         async () => (await getCurrentBudgetCycle()) ?? null,
@@ -71,8 +73,9 @@ export function useBudgetCycle() {
             displayNames,
             customAccounts: cycle.customAccounts,
             bucketRules: cycle.bucketRules,
+            rates,
         });
-    }, [cycle, myGroups, allGroupDetails, user?.id, user?.fullName, user?.firstName, user?.username]);
+    }, [cycle, myGroups, allGroupDetails, user?.id, user?.fullName, user?.firstName, user?.username, rates]);
 
     const divvySnapshot = useMemo(() => {
         const base = snapshotFromGroups(myGroups);
@@ -98,9 +101,9 @@ export function useBudgetCycle() {
     const stats = useMemo(
         () =>
             cycle
-                ? computeBudgetStats(cycle, expenses, transfers, openDebts, divvySnapshot, now)
+                ? computeBudgetStats(cycle, expenses, transfers, openDebts, divvySnapshot, now, rates)
                 : null,
-        [cycle, expenses, transfers, openDebts, divvySnapshot, now]
+        [cycle, expenses, transfers, openDebts, divvySnapshot, now, rates]
     );
 
     return { cycle, stats, divvyRollup, baseCurrency, isLoading: cycleResult === undefined };

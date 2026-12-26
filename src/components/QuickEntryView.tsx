@@ -64,7 +64,7 @@ import { useTransfers } from '../hooks/useTransfers';
 import { useDebts } from '../hooks/useDebts';
 import { useBudgetCycle } from '../hooks/useBudgetCycle';
 import { useCurrency } from '../hooks/useCurrency';
-import { convertToALL, convertFromALL, formatCurrency, evaluateAmountExpression } from '../utils/currency';
+import { convertToALL, convertFromALL, formatCurrency, ratesLoggedWith, evaluateAmountExpression } from '../utils/currency';
 import { dateToNoonISO, toDateInputValue } from '../utils/budget';
 import { DatePicker } from './ui/DatePicker';
 import { Select } from './ui/Select';
@@ -166,7 +166,7 @@ export const QuickEntryView: React.FC = () => {
   const { transfers } = useTransfers();
   const { openDebts, debts } = useDebts();
   const { cycle, stats } = useBudgetCycle();
-  const { currency: defaultAppCurrency, format } = useCurrency();
+  const { currency: appCurrency, format, rates: savedRates } = useCurrency();
 
   const { user } = useUser();
   const convex = useConvex();
@@ -205,6 +205,10 @@ export const QuickEntryView: React.FC = () => {
   const [lendNote, setLendNote] = useState<string>('');
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  // An entry being edited stays in its own currency, at the rate it was logged with.
+  const editedExpense = editingId ? expenses.find((e) => e.id === editingId) : undefined;
+  const defaultAppCurrency = editedExpense?.currency ?? appCurrency;
+  const rates = editedExpense ? ratesLoggedWith(editedExpense, savedRates) : savedRates;
   const [editingIsDebt, setEditingIsDebt] = useState<boolean>(false);
   const [originalDateOverride, setOriginalDateOverride] = useState<string | null>(null);
 
@@ -296,10 +300,10 @@ export const QuickEntryView: React.FC = () => {
   }, [amountStr]);
 
   const isExpression = /[+\-*/()]/.test(amountStr) && amountStr.trim().length > 0;
-  const normalizedALL = convertToALL(parsedAmount, defaultAppCurrency);
+  const normalizedALL = convertToALL(parsedAmount, defaultAppCurrency, rates);
 
   const shareAmount = parseFloat(shareAmountStr.replace(/,/g, '.')) || 0;
-  const normalizedShareALL = convertToALL(shareAmount, defaultAppCurrency);
+  const normalizedShareALL = convertToALL(shareAmount, defaultAppCurrency, rates);
   const hasShare = shareAmount > 0;
 
   const friendShareAmount = parseFloat(friendShareStr.replace(/,/g, '.')) || 0;
@@ -425,6 +429,8 @@ export const QuickEntryView: React.FC = () => {
   };
 
   const handleStartEdit = (expense: ExpenseRecord) => {
+    const toEntryCurrency = (amountALL: number) =>
+      String(convertFromALL(amountALL, expense.currency, ratesLoggedWith(expense, savedRates)));
     setMode('expense');
     setEditingId(expense.id);
     setEditingIsDebt(Boolean(expense.debtId));
@@ -455,11 +461,11 @@ export const QuickEntryView: React.FC = () => {
       } else if (linkedDebt.direction === 'OwedToMe') {
         setIsSplitWithFriend(true);
         setFriendName(linkedDebt.counterparty);
-        setFriendShareStr(String(convertFromALL(linkedDebt.amountALL, defaultAppCurrency)));
+        setFriendShareStr(toEntryCurrency(linkedDebt.amountALL));
       }
     } else if (expense.budgetAmountALL !== undefined && expense.budgetAmountALL > 0 && expense.budgetAmountALL < expense.amountInALL) {
       setIsSplitWithFriend(true);
-      setFriendShareStr(String(expense.amountInALL - expense.budgetAmountALL));
+      setFriendShareStr(toEntryCurrency(expense.amountInALL - expense.budgetAmountALL));
     }
 
     const expenseDate = toDateInputValue(new Date(expense.timestamp));
@@ -610,7 +616,7 @@ export const QuickEntryView: React.FC = () => {
       if (!selfMember) return NO_SELF_MIRROR;
 
       const groupCurrency: string = groupDetails.group?.currency || 'EUR';
-      const totalALL = convertToALL(params.totalAmount, defaultAppCurrency);
+      const totalALL = convertToALL(params.totalAmount, defaultAppCurrency, rates);
       const friendCents = Math.round(params.friendShare * 100);
       const totalCents = Math.round(totalALL * 100);
       const selfCents = totalCents - friendCents;
@@ -678,7 +684,7 @@ export const QuickEntryView: React.FC = () => {
 
       if (mode === 'expense') {
         const timestamp = dateOverride ? dateToNoonISO(dateOverride) : undefined;
-        const normalizedFriendShareALL = convertToALL(friendShareAmount, defaultAppCurrency);
+        const normalizedFriendShareALL = convertToALL(friendShareAmount, defaultAppCurrency, rates);
         const myShareALL = isSplitWithFriend && friendShareAmount > 0
           ? Math.max(0, normalizedALL - normalizedFriendShareALL)
           : normalizedALL;
@@ -707,6 +713,7 @@ export const QuickEntryView: React.FC = () => {
           const updates: Partial<Omit<ExpenseRecord, 'id'>> = {
             ...baseData,
             amount: payMethod === 'SomeoneElse' && hasShare ? shareAmount : parsedAmount,
+            amountInALL: payMethod === 'SomeoneElse' && hasShare ? normalizedShareALL : normalizedALL,
             paidWith: payMethod === 'SomeoneElse' ? undefined : (payMethod as PaymentSource),
             walletNeutral: payMethod === 'SomeoneElse',
             budgetAmountALL: splitActive ? myShareALL : undefined,
@@ -999,7 +1006,7 @@ export const QuickEntryView: React.FC = () => {
 
             {isExpression && parsedAmount > 0 && (
               <p className="text-xs font-mono text-emerald-600 mt-1 font-semibold flex items-center justify-center gap-1">
-                <Calculator className="w-3 h-3" />= {format(convertToALL(parsedAmount, defaultAppCurrency))}
+                <Calculator className="w-3 h-3" />= {format(convertToALL(parsedAmount, defaultAppCurrency, rates))}
               </p>
             )}
 
