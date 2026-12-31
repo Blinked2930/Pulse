@@ -9,6 +9,7 @@ import App from './App.tsx'
 import { startAppUpdates } from './appUpdates'
 import { startViewportTracking } from './viewport'
 import { SyncManager } from './components/SyncManager'
+import { WidgetSync } from './components/WidgetSync'
 import { LegacyClaimer } from './components/LegacyClaimer'
 import { LockScreen } from './components/LockScreen'
 import InstallPrompt from './components/InstallPrompt'
@@ -97,6 +98,7 @@ const UnlockedApp = () => {
       <ClerkProvider publishableKey={clerkKey}>
         <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
           <SyncManager />
+          <WidgetSync />
           <LegacyClaimer />
           <ClerkSignInPrompt />
           <App />

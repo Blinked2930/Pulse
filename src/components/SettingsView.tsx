@@ -8,10 +8,12 @@ import { type Currency, type ExchangeRates } from '../types';
 import { cn } from '../utils/cn';
 import { CURRENCIES, getSavedRates } from '../utils/currency';
 import { ConfirmDialog } from './ui/ConfirmDialog';
+import { WidgetSettings } from './WidgetSettings';
 
 import { SignInButton, UserButton, useAuth, useUser } from '@clerk/clerk-react';
 
 const clerkEnabled = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
+const syncEnabled = clerkEnabled && Boolean(import.meta.env.VITE_CONVEX_URL);
 
 const ClerkAccountSection: React.FC = () => {
     const { isSignedIn, user } = useUser();
@@ -179,6 +181,8 @@ export const SettingsView: React.FC = () => {
                     </div>
                 </div>
             </section>
+
+            {syncEnabled && <WidgetSettings onToast={showToast} />}
 
             <section className="space-y-2">
                 <h3 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-1">Data Portability</h3>
