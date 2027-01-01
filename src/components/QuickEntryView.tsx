@@ -289,15 +289,7 @@ export const QuickEntryView: React.FC = () => {
 
   const [settleGroupKey, setSettleGroupKey] = useState<string | null>(null);
 
-  const parsedAmount = useMemo(() => {
-    if (!amountStr.trim()) return 0;
-    if (/[+\-*/()]/.test(amountStr)) {
-      const result = evaluateAmountExpression(amountStr);
-      return result ?? 0;
-    }
-    const n = parseFloat(amountStr.replace(/,/g, '.'));
-    return Number.isNaN(n) ? 0 : n;
-  }, [amountStr]);
+  const parsedAmount = useMemo(() => evaluateAmountExpression(amountStr) ?? 0, [amountStr]);
 
   const isExpression = /[+\-*/()]/.test(amountStr) && amountStr.trim().length > 0;
   const normalizedALL = convertToALL(parsedAmount, defaultAppCurrency, rates);
@@ -383,7 +375,7 @@ export const QuickEntryView: React.FC = () => {
 
   const handleQuickAdd = (inc: number) => {
     setAmountStr((prev) => {
-      const current = parseFloat(prev) || 0;
+      const current = evaluateAmountExpression(prev) ?? 0;
       return (current + inc).toString();
     });
   };
@@ -489,7 +481,7 @@ export const QuickEntryView: React.FC = () => {
   const handleSelectGroup = (key: string) => {
     setSettleGroupKey(key);
     const g = debtGroups.find((x) => x.key === key);
-    if (g && (!amountStr || parseFloat(amountStr) === 0)) {
+    if (g && (!amountStr || parsedAmount === 0)) {
       setAmountStr(String(Math.abs(g.net)));
     }
   };

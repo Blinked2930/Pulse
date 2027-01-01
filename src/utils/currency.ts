@@ -89,6 +89,20 @@ export function formatCurrency(amount: number, currency: Currency = 'ALL'): stri
   }
 }
 
+/** Read one typed number, allowing a decimal comma and thousands separators, as Divvy does. */
+function parseTypedNumber(raw: string): number {
+  let s = raw;
+  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(s)) {
+    s = s.replace(/,/g, ''); // 1,200 or 1,200.50
+  } else if (/^[1-9]\d{0,2}(\.\d{3})+,\d*$/.test(s) || /^[1-9]\d{0,2}(\.\d{3}){2,}$/.test(s)) {
+    s = s.replace(/\./g, '').replace(',', '.'); // 1.200,50 or 1.200.000
+  } else {
+    s = s.replace(',', '.'); // 12,50
+  }
+  return Number(s);
+}
+
+/** Work out what was typed in an amount field: a plain number or a sum. Null if it is neither. */
 export function evaluateAmountExpression(input: string): number | null {
   if (!input) return null;
 
@@ -96,16 +110,15 @@ export function evaluateAmountExpression(input: string): number | null {
     .replace(/\s+/g, '')
     .replace(/[×xX]/g, '*')
     .replace(/[÷:]/g, '/')
-    .replace(/[–—]/g, '-')
-    .replace(/,/g, '.');
+    .replace(/[–—]/g, '-');
 
   if (!src) return null;
 
-  while (src.length > 0 && /[+\-*/.]$/.test(src)) {
+  while (src.length > 0 && /[+\-*/.,]$/.test(src)) {
     src = src.slice(0, -1);
   }
   if (!src) return null;
-  if (!/^[0-9+\-*/().]+$/.test(src)) return null;
+  if (!/^[0-9+\-*/().,]+$/.test(src)) return null;
 
   const tokens: Array<number | '+' | '-' | '*' | '/' | '(' | ')'> = [];
   let i = 0;
@@ -114,22 +127,21 @@ export function evaluateAmountExpression(input: string): number | null {
     const prev = tokens.length > 0 ? tokens[tokens.length - 1] : null;
     const isUnaryContext = prev === null || prev === '(' || prev === '+' || prev === '-' || prev === '*' || prev === '/';
 
-    if (ch === '-' && isUnaryContext && i + 1 < src.length && (/[0-9.]/.test(src[i + 1]))) {
+    if (ch === '-' && isUnaryContext && i + 1 < src.length && (/[0-9.,]/.test(src[i + 1]))) {
       let j = i + 1;
-      while (j < src.length && (/[0-9.]/.test(src[j]))) j++;
-      const raw = src.slice(i, j);
-      const num = Number(raw);
+      while (j < src.length && (/[0-9.,]/.test(src[j]))) j++;
+      const num = -parseTypedNumber(src.slice(i + 1, j));
       if (Number.isNaN(num)) return null;
       tokens.push(num);
       i = j;
     } else if (ch === '+' || ch === '-' || ch === '*' || ch === '/' || ch === '(' || ch === ')') {
       tokens.push(ch);
       i++;
-    } else if ((ch >= '0' && ch <= '9') || ch === '.') {
+    } else if ((ch >= '0' && ch <= '9') || ch === '.' || ch === ',') {
       let j = i;
-      while (j < src.length && (/[0-9.]/.test(src[j]))) j++;
+      while (j < src.length && (/[0-9.,]/.test(src[j]))) j++;
       const raw = src.slice(i, j);
-      const num = Number(raw);
+      const num = parseTypedNumber(raw);
       if (Number.isNaN(num)) return null;
       tokens.push(num);
       i = j;
